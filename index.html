@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Bandar Sim 3D</title>
+<meta name="theme-color" content="#0b1d2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bandar Sim">
+<meta name="description" content="Game simulasi bina bandar 3D: jalan, zon, utiliti, trafik, siang-malam, cuaca, bencana & misi.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-view" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.5L16 20l-2.5 1-3-7.5L5 17z" fill="currentColor"/></symbol>
+    <symbol id="i-road" viewBox="0 0 24 24"><path d="M8 2h8l4 20H4z" fill="currentColor" opacity=".9"/><path d="M11.3 4h1.4l.2 3h-1.8zM11 10h2l.3 4h-2.6zM10.6 17h2.8l.3 4h-3.4z" fill="#0b1d2e"/></symbol>
+    <symbol id="i-zone" viewBox="0 0 24 24"><rect x="2" y="2" width="9" height="9" rx="1.5" fill="#43c45a"/><rect x="13" y="2" width="9" height="9" rx="1.5" fill="#3d8ff0"/><rect x="2" y="13" width="9" height="9" rx="1.5" fill="#f2b134"/><rect x="13" y="13" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/></symbol>
+    <symbol id="i-util" viewBox="0 0 24 24"><path d="M13 1L4 14h6l-1 9 9-13h-6z" fill="currentColor"/></symbol>
+    <symbol id="i-serv" viewBox="0 0 24 24"><path d="M12 2l9 5v2H3V7zM5 10h2v8H5zm4 0h2v8H9zm4 0h2v8h-2zm4 0h2v8h-2zM3 19h18v3H3z" fill="currentColor"/></symbol>
+    <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="9" r="7" fill="currentColor"/><rect x="11" y="14" width="2" height="8" fill="currentColor"/></symbol>
+    <symbol id="i-mark" viewBox="0 0 24 24"><path d="M12 1l2 6h-1v4h2v12H9V11h2V7h-1z" fill="currentColor"/></symbol>
+    <symbol id="i-bull" viewBox="0 0 24 24"><path d="M3 15h11l2-4h4l1 4v4H3zM6 19a2 2 0 1 0 0 .1zm11 0a2 2 0 1 0 0 .1zM2 10l6-6 2 2-6 6z" fill="currentColor"/></symbol>
+    <symbol id="i-layer" viewBox="0 0 24 24"><path d="M12 2l10 5-10 5L2 7zm-7.5 8.5L12 14l7.5-3.5L22 12l-10 5L2 12zm0 5L12 19l7.5-3.5L22 17l-10 5L2 17z" fill="currentColor"/></symbol>
+    <symbol id="i-goal" viewBox="0 0 24 24"><path d="M5 2h2v20H5zM8 3h11l-3 4 3 4H8z" fill="currentColor"/></symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="currentColor"/><circle cx="12" cy="12" r="3" fill="#0b1d2e"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 5h18v2.5H3zm0 5.75h18v2.5H3zm0 5.75h18V19H3z" fill="currentColor"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zm8 0h4v16h-4z" fill="currentColor"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></symbol>
+    <symbol id="i-rotl" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.4 5h2.3A6 6 0 1 0 12 6v3L7 5l5-4z" fill="currentColor"/></symbol>
+    <symbol id="i-rotr" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 7.4 5h-2.3A6 6 0 1 1 12 6v3l5-4-5-4z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<canvas id="c"></canvas>
+
+<!-- MENU UTAMA -->
+<section id="menu" class="screen show">
+  <div class="brand"><div class="logo"><span>BANDAR</span><b>SIM 3D</b></div><p>Bina bandar impian anda — dari kampung kecil ke Metropolis.</p></div>
+  <div class="menubtns">
+    <button id="bContinue" class="big primary hidden">Sambung bandar</button>
+    <button id="bNew" class="big">Bandar baru</button>
+    <button id="bSettings" class="big ghost">Tetapan</button>
+    <button id="bInstall" class="big ghost">Pasang di phone</button>
+  </div>
+  <div class="quick">
+    <label class="sw"><input type="checkbox" id="qMusic"><span>Muzik</span></label>
+    <label class="sw"><input type="checkbox" id="qSound"><span>Bunyi</span></label>
+    <span class="ver">v1.0</span>
+  </div>
+</section>
+
+<!-- PILIH PETA -->
+<section id="newgame" class="screen modal">
+  <div class="sheet wide">
+    <h2>Pilih peta</h2>
+    <div id="maps" class="maps"></div>
+    <div class="row end"><button class="ghost" data-close>Kembali</button><button id="bStart" class="primary">Mula bina</button></div>
+  </div>
+</section>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="top">
+    <div class="stat city"><b id="hRank">Kampung</b><span id="hDate">Jan Tahun 1</span></div>
+    <div class="stat"><svg><use href="#i-cash"/></svg><b id="hMoney">$0</b><span id="hDelta" class="delta"></span></div>
+    <div class="stat"><span class="lbl">Penduduk</span><b id="hPop">0</b></div>
+    <div class="stat happy"><span class="lbl">Gembira</span><div class="hbar"><i id="hHappy"></i></div></div>
+    <div class="rci" title="Permintaan zon"><div><i id="dR"></i><span>R</span></div><div><i id="dC"></i><span>C</span></div><div><i id="dI"></i><span>I</span></div></div>
+    <div class="spacer"></div>
+    <div class="speed"><button data-sp="0" title="Jeda"><svg><use href="#i-pause"/></svg></button><button data-sp="1" class="on">1x</button><button data-sp="2">2x</button><button data-sp="4">4x</button></div>
+    <span id="hWx" class="wx"></span>
+    <button class="ico" id="bGoals" title="Misi"><svg><use href="#i-goal"/></svg><em id="goalDot" class="dot hidden"></em></button>
+    <button class="ico" id="bBudget" title="Bajet & cukai"><svg><use href="#i-cash"/></svg></button>
+    <button class="ico" id="bLayers" title="Lapisan data"><svg><use href="#i-layer"/></svg></button>
+    <button class="ico" id="bPause" title="Menu"><svg><use href="#i-menu"/></svg></button>
+  </div>
+  <div id="goal" class="goal"><b id="gName"></b><span id="gHint"></span><div class="pbar"><i id="gBar"></i></div></div>
+  <div id="layerTag" class="layertag hidden"></div>
+
+  <div id="camBtns" class="cambtns">
+    <button data-cam="rotL"><svg><use href="#i-rotl"/></svg></button><button data-cam="rotR"><svg><use href="#i-rotr"/></svg></button>
+    <button data-cam="zin">+</button><button data-cam="zout">−</button><button data-cam="tilt" class="sm">3D</button>
+  </div>
+
+  <div id="tools">
+    <div id="sub" class="sub hidden"></div>
+    <div id="toolTag" class="tooltag hidden"><span id="toolName"></span><button id="toolX">Batal</button></div>
+    <div class="cats" id="cats"></div>
+  </div>
+  <div id="info" class="info hidden"></div>
+</div>
+
+<!-- PANEL UMUM -->
+<section id="panel" class="screen modal"><div class="sheet" id="panelBody"></div></section>
+<div id="toasts"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

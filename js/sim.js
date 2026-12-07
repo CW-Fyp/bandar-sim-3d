@@ -1,0 +1,341 @@
+// Enjin simulasi bandar: petak, jalan, zon, utiliti (ikut rangkaian jalan), perkhidmatan,
+// nilai tanah, pencemaran, jenayah, kegembiraan, permintaan R/C/I, ekonomi, kebakaran, banjir, cuaca.
+import { N, B, E, Z, CAP, ZPOW, ZWAT, COST, BLD, BKEYS } from './data.js';
+import { T } from './world.js';
+
+export const K = { EMPTY: 0, ROAD: 1, ZONE: 2, BLD: 3, RUBBLE: 4 };
+export const MONTH_SEC = 10; // saat permainan setiap bulan pada kelajuan x1
+const NB4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export class Sim {
+  constructor(map, gen) {
+    this.map = map; this.gen = gen;
+    const L = N * N;
+    this.terr = new Uint8Array(L); this.tree = new Uint8Array(L);
+    for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const e = (z + B) * E + x + B; this.terr[z * N + x] = gen.terr[e]; this.tree[z * N + x] = gen.tree[e]; }
+    this.kind = new Uint8Array(L); this.zone = new Uint8Array(L); this.lvl = new Uint8Array(L); this.vari = new Uint8Array(L);
+    this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
+    this.fire = new Float32Array(L); this.flood = new Float32Array(L); this.rubT = new Float32Array(L);
+    this.comp = new Int32Array(L).fill(-1); this.pow = new Uint8Array(L); this.wat = new Uint8Array(L);
+    this.lv = new Float32Array(L); this.poll = new Float32Array(L); this.crime = new Float32Array(L); this.traf = new Float32Array(L);
+    this.cov = {}; for (const k of ['police', 'fire', 'health', 'edu', 'drain', 'park']) this.cov[k] = new Float32Array(L);
+    this.money = map.money; this.t = 0; this.month = 0; this.tax = { r: 9, c: 9, i: 9 };
+    this.pop = 0; this.jobsC = 0; this.jobsI = 0; this.jobsS = 0; this.happy = 60; this.demand = { r: 1, c: 0.6, i: 0.8 };
+    this.inc = { tax: 0, tour: 0, total: 0 }; this.exp = { road: 0, serv: 0, total: 0 }; this.hist = [];
+    this.weather = 'clear'; this.wT = 60; this.storm = false;
+    this.stats = { roads: 0, fires: 0, firesOut: 0, floods: 0, lvlUps: 0, taxSum: 0, parks: 0, servs: 0 };
+    this.mission = 0; this.ach = {}; this.daily = null; this.won = false;
+    this.dirty = new Set(); this.netDirty = true; this.covDirty = true; this.events = []; this.disasters = true;
+    this.powSup = 0; this.powUse = 0; this.watSup = 0; this.watUse = 0; this.green = 0;
+    this.growAcc = 0; this.r = Math.random;
+  }
+  idx(x, z) { return z * N + x; } in(x, z) { return x >= 0 && z >= 0 && x < N && z < N; }
+  emit(type, data) { this.events.push({ type, ...data }); }
+  touch(i) { this.dirty.add(i); }
+  isWaterE(x, z) { const ex = x + B, ez = z + B; if (ex < 0 || ez < 0 || ex >= E || ez >= E) return false; return this.gen.terr[ez * E + ex] === T.WATER; }
+  buildable(i) { const t = this.terr[i]; return t === T.LAND || t === T.SAND; }
+
+  // ---------- Tindakan pemain ----------
+  spend(c) { if (this.money < c) { this.emit('toast', { msg: 'Duit tidak cukup', bad: true }); return false; } this.money -= c; return true; }
+  clearTile(i) { // buang apa sahaja di petak (tanpa kos)
+    const k = this.kind[i];
+    if (k === K.BLD) { const a = this.own[i], key = BKEYS[this.bld[a] - 1], s = BLD[key].size, ax = a % N, az = (a / N) | 0;
+      for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) { const j = (az + dz) * N + ax + dx; this.kind[j] = 0; this.bld[j] = 0; this.own[j] = -1; this.fire[j] = 0; this.touch(j); }
+      this.covDirty = true; this.netDirty = true; return; }
+    this.kind[i] = 0; this.zone[i] = 0; this.lvl[i] = 0; this.fire[i] = 0; this.rubT[i] = 0; this.bad[i] = 0;
+    if (k === K.ROAD) this.netDirty = true; this.touch(i);
+  }
+  bulldoze(i) {
+    const k = this.kind[i];
+    if (k === K.EMPTY && !this.tree[i]) return false;
+    if (k === K.EMPTY && this.tree[i]) { if (!this.spend(COST.tree)) return false; this.tree[i] = 0; this.touch(i); return true; }
+    if (!this.spend(COST.bulldoze * (k === K.BLD ? 5 : 1))) return false;
+    this.clearTile(i); return true;
+  }
+  road(i) {
+    if (this.kind[i] === K.ROAD) return false;
+    const t = this.terr[i]; if (t === T.HILL) { this.emit('toast', { msg: 'Tidak boleh bina jalan di bukit', bad: true }); return false; }
+    if (this.kind[i] === K.BLD) return false;
+    const c = t === T.WATER ? COST.bridge : COST.road + (this.tree[i] ? COST.tree : 0);
+    if (!this.spend(c)) return false;
+    if (this.kind[i]) this.clearTile(i);
+    this.kind[i] = K.ROAD; this.tree[i] = 0; this.zone[i] = 0; this.lvl[i] = 0; this.netDirty = true; this.touch(i);
+    this.stats.roads++; this.bump('d_roads', 1); return true;
+  }
+  setZone(i, z) {
+    if (!this.buildable(i)) return false;
+    const k = this.kind[i];
+    if (z === 0) { if (k === K.ZONE) { this.clearTile(i); return true; } return false; }
+    if (k === K.ROAD || k === K.BLD) return false;
+    if (k === K.ZONE && this.zone[i] === z) return false;
+    if (!this.spend(COST.zone + (this.tree[i] ? COST.tree : 0))) return false;
+    if (k) this.clearTile(i);
+    this.kind[i] = K.ZONE; this.zone[i] = z; this.lvl[i] = 0; this.tree[i] = 0; this.vari[i] = (this.r() * 255) | 0; this.touch(i);
+    this.bump('d_zones', 1); return true;
+  }
+  canPlace(key, x, z) {
+    const s = BLD[key].size; let nearWater = false;
+    for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) {
+      if (!this.in(x + dx, z + dz)) return 'Di luar kawasan';
+      const i = this.idx(x + dx, z + dz); if (!this.buildable(i)) return 'Tanah tidak sesuai';
+      if (this.kind[i] === K.ROAD || this.kind[i] === K.BLD) return 'Kawasan sudah digunakan';
+      if (this.kind[i] === K.ZONE && this.lvl[i] > 0) return 'Ada bangunan — roboh dahulu';
+    }
+    if (BLD[key].water) { for (let dz = -1; dz <= s; dz++) for (let dx = -1; dx <= s; dx++) if (this.isWaterE(x + dx, z + dz)) nearWater = true; if (!nearWater) return 'Mesti bersebelahan air'; }
+    if (BLD[key].mark && this.countB(key) > 0) return 'Mercu tanda ini sudah dibina';
+    if (BLD[key].unlock > this.pop && !this.unlockAll) return `Dibuka pada ${BLD[key].unlock.toLocaleString()} penduduk`;
+    return null;
+  }
+  place(key, x, z) {
+    const err = this.canPlace(key, x, z); if (err) { this.emit('toast', { msg: err, bad: true }); return false; }
+    if (!this.spend(BLD[key].cost)) return false;
+    const s = BLD[key].size, a = this.idx(x, z), bi = BKEYS.indexOf(key) + 1;
+    for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) { const i = this.idx(x + dx, z + dz); if (this.kind[i]) this.clearTile(i);
+      this.kind[i] = K.BLD; this.bld[i] = bi; this.own[i] = a; this.tree[i] = 0; this.zone[i] = 0; this.lvl[i] = 0; this.touch(i); }
+    this.netDirty = true; this.covDirty = true;
+    if (BLD[key].cat === 'rec') this.bump('d_parks', 1); if (BLD[key].cat === 'serv') this.bump('d_serv', 1);
+    this.emit('placed', { key }); return true;
+  }
+  countB(key) { const bi = BKEYS.indexOf(key) + 1; let n = 0; for (let i = 0; i < N * N; i++) if (this.kind[i] === K.BLD && this.own[i] === i && this.bld[i] === bi) n++; return n; }
+  extinguish(i) { if (this.fire[i] <= 0) return false; if (!this.spend(300)) return false; this.putOut(i); return true; }
+  putOut(i) { this.fire[i] = 0; this.stats.firesOut++; this.bump('d_fire', 1); this.touch(i); this.emit('fireOut', { i }); }
+
+  // ---------- Rangkaian jalan & utiliti ----------
+  roadNeighbors(a) { // senarai komponen jalan yang bersentuhan dengan bangunan/zon di petak a
+    const out = []; let s = 1, ax = a % N, az = (a / N) | 0;
+    if (this.kind[a] === K.BLD) { s = BLD[BKEYS[this.bld[a] - 1]].size; }
+    for (let d = 0; d < s; d++) for (const [x, z] of [[ax + d, az - 1], [ax + d, az + s], [ax - 1, az + d], [ax + s, az + d]]) {
+      if (!this.in(x, z)) continue; const j = this.idx(x, z); if (this.kind[j] === K.ROAD && !out.includes(this.comp[j])) out.push(this.comp[j]);
+    }
+    return out;
+  }
+  rebuildNet() {
+    const L = N * N; this.comp.fill(-1); let c = 0;
+    for (let i = 0; i < L; i++) if (this.kind[i] === K.ROAD && this.comp[i] < 0) {
+      const q = [i]; this.comp[i] = c;
+      for (let h = 0; h < q.length; h++) { const j = q[h], x = j % N, z = (j / N) | 0; for (const [dx, dz] of NB4) { const nx = x + dx, nz = z + dz; if (!this.in(nx, nz)) continue; const k = this.idx(nx, nz); if (this.kind[k] === K.ROAD && this.comp[k] < 0) { this.comp[k] = c; q.push(k); } } }
+      c++;
+    }
+    this.ncomp = c; this.netDirty = false; this.utilDirty = true; this.netVer = (this.netVer || 0) + 1;
+  }
+  windBonus(a) { const x = a % N, z = (a / N) | 0; for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) { if (this.isWaterE(x + dx, z + dz)) return 1.4; const j = this.in(x + dx, z + dz) ? this.idx(x + dx, z + dz) : -1; if (j >= 0 && this.terr[j] === T.HILL) return 1.3; } return 1; }
+  updateUtil() {
+    const L = N * N, nc = this.ncomp || 0;
+    const ps = new Float32Array(nc), pd = new Float32Array(nc), ws = new Float32Array(nc), wd = new Float32Array(nc);
+    const conn = new Int32Array(L).fill(-1); let green = 0, totP = 0;
+    for (let i = 0; i < L; i++) {
+      const k = this.kind[i]; if (k !== K.ZONE && !(k === K.BLD && this.own[i] === i)) continue;
+      if (this.flood[i] > 0) continue;
+      const cs = this.roadNeighbors(i);
+      if (!cs.length && k === K.ZONE) { const x = i % N, z = (i / N) | 0; outer: for (let d = 2; d <= 3; d++) for (const [dx, dz] of [[d, 0], [-d, 0], [0, d], [0, -d], [d - 1, 1], [1 - d, -1], [1, 1 - d], [-1, d - 1]]) { const nx = x + dx, nz = z + dz; if (this.in(nx, nz) && this.kind[nz * N + nx] === K.ROAD) { cs.push(this.comp[nz * N + nx]); break outer; } } }
+      if (!cs.length) continue; const c = cs[0]; conn[i] = c;
+      if (k === K.ZONE) { const l = this.lvl[i], z = this.zone[i]; pd[c] += ZPOW[z][l] || 0.3; wd[c] += ZWAT[z][l] || 0.3; }
+      else { const b = BLD[BKEYS[this.bld[i] - 1]];
+        let pw = b.pw || 0; if (BKEYS[this.bld[i] - 1] === 'wind') pw *= this.windBonus(i);
+        if (pw) { for (const cc of cs) ps[cc] += pw / cs.length; totP += pw; if (BKEYS[this.bld[i] - 1] !== 'coal') green += pw; }
+        if (b.wt) for (const cc of cs) ws[cc] += b.wt / cs.length;
+        if (!b.pw && !b.wt) { pd[c] += 3; wd[c] += 2; } }
+    }
+    this.pow.fill(0); this.wat.fill(0);
+    let PS = 0, PD = 0, WS = 0, WD = 0;
+    for (let c = 0; c < nc; c++) { PS += ps[c]; PD += pd[c]; WS += ws[c]; WD += wd[c]; }
+    for (let i = 0; i < L; i++) {
+      const c = conn[i]; if (c < 0) continue;
+      const h = ((i * 2654435761) >>> 0) / 4294967296;
+      const rp = pd[c] > 0 ? ps[c] / pd[c] : 1, rw = wd[c] > 0 ? ws[c] / wd[c] : 1;
+      const b = this.kind[i] === K.BLD ? BLD[BKEYS[this.bld[i] - 1]] : null;
+      const p = (b && b.pw) || h < rp ? 1 : 0, w = (b && b.wt) || h < rw ? 1 : 0;
+      if (this.kind[i] === K.BLD) { const s = b.size; for (let dz = 0; dz < s; dz++) for (let dx = 0; dx < s; dx++) { const j = i + dz * N + dx; this.pow[j] = p; this.wat[j] = w; } }
+      else { this.pow[i] = p; this.wat[i] = w; }
+    }
+    this.powSup = PS; this.powUse = PD; this.watSup = WS; this.watUse = WD; this.green = totP > 0 ? green / totP : 0; this.connT = conn;
+  }
+
+  // ---------- Liputan perkhidmatan ----------
+  updateCoverage() {
+    const L = N * N; for (const k in this.cov) this.cov[k].fill(0);
+    const map = { police: 'police', fire: 'fire', clinic: 'health', hosp: 'health', school: 'edu', univ: 'edu', drain: 'drain', park: 'park', bigpark: 'park', plaza: 'park', clock: 'park', stadium: 'park', tvt: 'park', ferris: 'park' };
+    for (let a = 0; a < L; a++) {
+      if (this.kind[a] !== K.BLD || this.own[a] !== a) continue;
+      const key = BKEYS[this.bld[a] - 1], b = BLD[key], cat = map[key]; if (!cat || !b.r) continue;
+      const s = b.size, cx = (a % N) + s / 2, cz = ((a / N) | 0) + s / 2, r = b.r, g = this.cov[cat];
+      const str = key === 'univ' ? 1.3 : key === 'clinic' ? 0.8 : b.mark ? 0.7 : 1;
+      for (let z = Math.max(0, Math.floor(cz - r)); z < Math.min(N, Math.ceil(cz + r)); z++) for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(N, Math.ceil(cx + r)); x++) {
+        const d = Math.hypot(x + 0.5 - cx, z + 0.5 - cz); if (d > r) continue; const v = str * (1 - (d / r) * 0.6); const j = z * N + x; g[j] = Math.min(1.3, Math.max(g[j], v) + v * 0.15);
+      }
+    }
+    this.covDirty = false;
+  }
+  // kabur ringkas 3x3
+  blur(src, it = 2) { let a = src, b = new Float32Array(N * N); for (let k = 0; k < it; k++) { for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { let s = 0, w = 0; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, nz = z + dz; if (!this.in(nx, nz)) continue; s += a[nz * N + nx]; w++; } b[z * N + x] = s / w; } [a, b] = [b, a]; } return a; }
+
+  // ---------- Kemas kini bulanan ----------
+  monthly() { this.analyze(); this.economy(); }
+  analyze() {
+    const L = N * N;
+    // pencemaran
+    const em = new Float32Array(L);
+    for (let i = 0; i < L; i++) {
+      if (this.kind[i] === K.ZONE && this.zone[i] === Z.I && this.lvl[i]) em[i] = [0, 1.6, 2.4, 1.2][this.lvl[i]];
+      if (this.kind[i] === K.BLD && BKEYS[this.bld[i] - 1] === 'coal') em[i] = 6;
+      if (this.kind[i] === K.ROAD) em[i] = this.traf[i] * 0.8;
+    }
+    const pl = this.blur(this.blur(em, 3), 2); for (let i = 0; i < L; i++) this.poll[i] = clamp(pl[i] * 1.4 - this.cov.park[i] * 0.15, 0, 1);
+    // ketumpatan untuk jenayah
+    const den = new Float32Array(L); for (let i = 0; i < L; i++) if (this.kind[i] === K.ZONE && this.lvl[i]) den[i] = this.lvl[i] / 3;
+    const dn = this.blur(den, 2), popF = clamp(this.pop / 3000, 0.15, 1);
+    // nilai tanah
+    const wn = new Float32Array(L); for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { let w = 0; for (let d = 1; d <= 4 && !w; d++) for (const [dx, dz] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (this.isWaterE(x + dx, z + dz)) { w = 1 - (d - 1) * 0.25; break; } wn[z * N + x] = w; }
+    for (let i = 0; i < L; i++) {
+      this.crime[i] = clamp(dn[i] * 1.3 * popF - this.cov.police[i] * 0.9, 0, 1);
+      const sv = (Math.min(this.cov.police[i], 1) + Math.min(this.cov.fire[i], 1) + Math.min(this.cov.health[i], 1) + Math.min(this.cov.edu[i], 1)) / 4;
+      this.lv[i] = clamp(0.28 + 0.14 * wn[i] + 0.3 * Math.min(this.cov.park[i], 1) + 0.28 * sv - 0.55 * this.poll[i] - 0.3 * this.crime[i] - 0.12 * this.traf[i] + (this.terr[i] === T.SAND ? 0.06 : 0), 0, 1);
+    }
+    // kegembiraan
+    let nR = 0, svc = 0, pol = 0, cri = 0, noU = 0, tr = 0;
+    for (let i = 0; i < L; i++) if (this.kind[i] === K.ZONE && this.zone[i] === Z.R && this.lvl[i]) {
+      nR++; svc += (Math.min(this.cov.police[i], 1) + Math.min(this.cov.fire[i], 1) + Math.min(this.cov.health[i], 1) + Math.min(this.cov.edu[i], 1)) / 4 * 0.8 + Math.min(this.cov.park[i], 1) * 0.2;
+      pol += this.poll[i]; cri += this.crime[i]; if (!this.pow[i] || !this.wat[i] || this.flood[i] > 0) noU++; tr += this.traf[i] || 0;
+    }
+    const at = (this.tax.r + this.tax.c + this.tax.i) / 3, need = clamp(this.pop / 1500, 0, 1);
+    const workers = this.pop * 0.55, jobs = this.jobsC + this.jobsI + this.jobsS;
+    if (nR) {
+      const fT = clamp(1 - (this.tax.r - 5) / 13, 0, 1), fS = 1 - need * (1 - svc / nR), fP = 1 - pol / nR, fC = 1 - cri / nR, fE = workers > 0 ? clamp(jobs / workers, 0, 1) : 1, fU = 1 - noU / nR, fR = 1 - clamp(tr / nR, 0, 1);
+      let h = 100 * (0.15 * fT + 0.2 * fS + 0.14 * fP + 0.12 * fC + 0.15 * fE + 0.16 * fU + 0.08 * fR);
+      for (const k of ['clock', 'stadium', 'tvt', 'ferris']) if (this.countB(k)) h += 3;
+      this.happy = clamp(this.happy * 0.5 + clamp(h, 0, 100) * 0.5, 0, 100);
+      this.hf = { fT, fS, fP, fC, fE, fU, fR };
+    }
+    // permintaan
+    const hb = (this.happy - 55) / 180;
+    this.demand.r = clamp((jobs * 1.1 + 45 - workers) / (workers * 0.25 + 45), -1, 1) - (this.tax.r - 9) * 0.07 + hb;
+    this.demand.c = clamp((this.pop * 0.26 + 15 - this.jobsC) / (this.pop * 0.1 + 20), -1, 1) - (this.tax.c - 9) * 0.07;
+    this.demand.i = clamp((this.pop * 0.32 + 30 - this.jobsI) / (this.pop * 0.1 + 30), -1, 1) - (this.tax.i - 9) * 0.07;
+    for (const k of ['r', 'c', 'i']) this.demand[k] = clamp(this.demand[k], -1, 1);
+  }
+  economy() {
+    const L = N * N;
+    // ekonomi
+    let roads = 0, bridges = 0, serv = 0, tour = 0;
+    for (let i = 0; i < L; i++) { if (this.kind[i] === K.ROAD) { roads++; if (this.terr[i] === T.WATER) bridges++; }
+      if (this.kind[i] === K.BLD && this.own[i] === i) { const b = BLD[BKEYS[this.bld[i] - 1]]; serv += b.up; if (b.mark) tour += 300 + this.pop * 0.02; } }
+    const tax = Math.round(this.pop * this.tax.r * 0.16 + this.jobsC * this.tax.c * 0.2 + this.jobsI * this.tax.i * 0.18);
+    const eR = Math.round(roads * 0.6 + bridges * 2.5);
+    this.inc = { tax, tour: Math.round(tour), total: tax + Math.round(tour) }; this.exp = { road: eR, serv, total: eR + serv };
+    this.money += this.inc.total - this.exp.total; this.stats.taxSum += tax; this.bump('d_tax', tax);
+    this.hist.push({ p: this.pop, m: Math.round(this.money), h: Math.round(this.happy) }); if (this.hist.length > 36) this.hist.shift();
+    // kebakaran rawak
+    if (this.disasters) for (let n = 0; n < 6; n++) {
+      const i = (this.r() * L) | 0; if (!this.lvl[i] && this.kind[i] !== K.BLD) continue; if (this.fire[i] > 0) continue;
+      const p = 0.035 * (this.lvl[i] || 1) * (1 - Math.min(this.cov.fire[i], 1) * 0.85) * (this.weather === 'rain' || this.storm ? 0.3 : 1) * (this.kind[i] === K.ZONE && this.zone[i] === Z.I ? 1.8 : 1);
+      if (this.pop > 150 && this.r() < p) this.ignite(i);
+    }
+    if (this.money < 0) this.emit('toast', { msg: 'Kas negatif! Naikkan cukai atau kurangkan perbelanjaan.', bad: true });
+    this.month++;
+  }
+  ignite(i) { if (this.kind[i] === K.BLD) i = this.own[i]; if (this.fire[i] > 0) return; this.fire[i] = 1; this.stats.fires++; this.touch(i); this.emit('fire', { i }); }
+  recount() {
+    let p = 0, c = 0, ind = 0, s = 0, n3 = 0; const L = N * N;
+    for (let i = 0; i < L; i++) {
+      if (this.kind[i] === K.ZONE && this.lvl[i] && this.fire[i] <= 0) { const z = this.zone[i], l = this.lvl[i]; const ok = this.pow[i] && this.wat[i] ? 1 : 0.4;
+        if (z === 1) p += CAP[1][l] * ok; else if (z === 2) c += CAP[2][l] * ok; else ind += CAP[3][l] * ok; if (l === 3) n3++; }
+      if (this.kind[i] === K.BLD && this.own[i] === i) s += BLD[BKEYS[this.bld[i] - 1]].jobs || 0;
+    }
+    this.pop = Math.round(p); this.jobsC = Math.round(c); this.jobsI = Math.round(ind); this.jobsS = s; this.n3 = n3;
+  }
+  // ---------- Pertumbuhan ----------
+  grow(n) {
+    const L = N * N;
+    for (let k = 0; k < n; k++) {
+      const i = (this.r() * L) | 0; if (this.kind[i] !== K.ZONE || this.fire[i] > 0) continue;
+      const z = this.zone[i], l = this.lvl[i], dm = z === 1 ? this.demand.r : z === 2 ? this.demand.c : this.demand.i;
+      const conn = this.connT && this.connT[i] >= 0, ok = conn && this.pow[i] && this.wat[i] && this.flood[i] <= 0;
+      if (l === 0) { if (ok && dm > 0.02 && this.r() < 0.35 * dm + 0.05) { this.lvl[i] = 1; this.vari[i] = (this.r() * 255) | 0; this.touch(i); this.emit('grow', { i }); this.utilDirty = true; } continue; }
+      if (!ok) { if (++this.bad[i] > 30) { this.bad[i] = 0; this.lvl[i]--; this.touch(i); this.utilDirty = true; } continue; }
+      this.bad[i] = 0;
+      const lv = this.lv[i], edu = Math.min(this.cov.edu[i], 1);
+      let tg = 1;
+      if (z === 3) tg = 1 + (this.pop > 600 && lv > 0.15 ? 1 : 0) + (edu > 0.55 && this.pop > 4000 ? 1 : 0);
+      else tg = 1 + (lv > 0.42 && this.pop > 250 ? 1 : 0) + (lv > 0.62 && edu > 0.35 && this.pop > 2500 ? 1 : 0);
+      if (z === 1 && this.happy < 28 && this.r() < 0.08) { this.lvl[i]--; this.touch(i); continue; }
+      if (l < tg && dm > 0 && this.r() < 0.12) { this.lvl[i]++; this.vari[i] = (this.r() * 255) | 0; this.touch(i); this.stats.lvlUps++; this.bump('d_lvl', 1); this.emit('grow', { i }); this.utilDirty = true; }
+      else if (l > tg + 0 && this.r() < 0.02) { this.lvl[i]--; this.touch(i); }
+    }
+  }
+  // ---------- Kebakaran & banjir & cuaca (setiap detik permainan) ----------
+  hazards(dt) {
+    const L = N * N;
+    for (let i = 0; i < L; i++) {
+      if (this.fire[i] > 0) {
+        this.fire[i] += dt;
+        const fc = Math.min(this.cov.fire[i], 1);
+        if (fc > 0.1 && this.fire[i] > 7 / fc) { this.putOut(i); continue; }
+        if (this.storm || this.weather === 'rain') this.fire[i] += dt * 0.2;
+        if (this.r() < dt * 0.025) { const x = i % N, z = (i / N) | 0, [dx, dz] = NB4[(this.r() * 4) | 0]; if (this.in(x + dx, z + dz)) { const j = this.idx(x + dx, z + dz); if ((this.kind[j] === K.ZONE && this.lvl[j]) || this.kind[j] === K.BLD) this.ignite(j); } }
+        if (this.fire[i] > 32) { // terbakar habis
+          this.fire[i] = 0; this.emit('burnt', { i });
+          if (this.kind[i] === K.BLD) this.clearTile(i);
+          this.kind[i] = K.RUBBLE; this.lvl[i] = 0; this.rubT[i] = 25; this.touch(i); this.utilDirty = true;
+        }
+      }
+      if (this.kind[i] === K.RUBBLE) { this.rubT[i] -= dt; if (this.rubT[i] <= 0) { const z = this.zone[i]; this.kind[i] = z ? K.ZONE : K.EMPTY; this.touch(i); } }
+      if (this.flood[i] > 0) { this.flood[i] -= dt; if (this.flood[i] <= 0) { this.flood[i] = 0; if (this.lvl[i] > 1 && this.r() < 0.3) this.lvl[i]--; this.touch(i); this.utilDirty = true; } }
+    }
+    // cuaca
+    this.wT -= dt;
+    if (this.wT <= 0) {
+      const prev = this.weather; const r = this.r();
+      if (prev === 'clear') { this.weather = r < 0.55 ? 'cloudy' : 'clear'; this.wT = 30 + this.r() * 40; }
+      else if (prev === 'cloudy') { this.weather = r < 0.45 ? 'rain' : r < 0.6 && this.month > 6 ? 'storm' : 'clear'; this.wT = 25 + this.r() * 30; }
+      else { this.weather = 'cloudy'; this.wT = 20 + this.r() * 20; }
+      const st = this.weather === 'storm'; if (st && !this.storm) this.startStorm(); this.storm = st;
+      if (prev === 'storm' && !st && this.pop >= 2000 && !this.floodedThisStorm) this.emit('ach', { id: 'survivor' });
+    }
+  }
+  startStorm() {
+    this.floodedThisStorm = 0; this.emit('toast', { msg: 'Ribut melanda! Kawasan rendah tepi air mungkin banjir.', bad: true });
+    if (!this.disasters) return;
+    const L = N * N;
+    for (let i = 0; i < L; i++) {
+      if (this.kind[i] === K.ROAD || this.terr[i] === T.WATER || this.terr[i] === T.HILL) continue;
+      if (this.kind[i] === K.BLD) { const c = BLD[BKEYS[this.bld[i] - 1]]; if (c.cat === 'util' || c === BLD.drain) continue; }
+      const x = i % N, z = (i / N) | 0; let near = 9;
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (this.isWaterE(x + dx, z + dz)) near = Math.min(near, Math.max(Math.abs(dx), Math.abs(dz)));
+      if (near > 2) continue;
+      const p = (near === 1 ? 0.55 : 0.25) * (1 - Math.min(this.cov.drain[i], 1));
+      if (this.r() < p) { this.flood[i] = 25 + this.r() * 15; this.touch(i); if (this.lvl[i] || this.kind[i] === K.BLD) this.floodedThisStorm++; }
+    }
+    if (this.floodedThisStorm) { this.stats.floods++; this.emit('flood', { n: this.floodedThisStorm }); }
+    this.utilDirty = true;
+  }
+  bump(k, v) { if (this.daily && this.daily.p[k] !== undefined) this.daily.p[k] += v; }
+
+  // ---------- Langkah utama ----------
+  step(dt) { // dt = saat permainan (sudah didarab kelajuan)
+    if (this.netDirty) this.rebuildNet();
+    if (this.covDirty) this.updateCoverage();
+    if (this.utilDirty || this.netDirty) { this.updateUtil(); this.utilDirty = false; }
+    this.growAcc += dt; while (this.growAcc > 0.25) { this.growAcc -= 0.25; this.grow(40); }
+    this.hazards(dt);
+    this.t += dt; if (this.t >= MONTH_SEC) { this.t -= MONTH_SEC; this.updateUtil(); this.recount(); this.monthly(); }
+    this.recAcc = (this.recAcc || 0) + dt; if (this.recAcc > 1) { this.recAcc = 0; this.recount(); }
+  }
+
+  // ---------- Simpan / muat ----------
+  serialize() {
+    const enc = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
+    return { v: 1, map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
+      stats: this.stats, mission: this.mission, ach: this.ach, daily: this.daily, won: this.won, weather: this.weather,
+      kind: enc(this.kind), zone: enc(this.zone), lvl: enc(this.lvl), vari: enc(this.vari), bld: enc(this.bld), tree: enc(this.tree), own: Array.from(this.own).map((v, i) => v >= 0 && v !== i ? i - v : 0) };
+  }
+  load(d) {
+    const dec = (s, a) => { const b = atob(s); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
+    for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) dec(d[k], this[k]);
+    for (const k of ['money', 't', 'month', 'tax', 'happy', 'demand', 'hist', 'stats', 'mission', 'ach', 'daily', 'won']) if (d[k] !== undefined) this[k] = d[k];
+    this.stats = Object.assign({ roads: 0, fires: 0, firesOut: 0, floods: 0, lvlUps: 0, taxSum: 0, parks: 0, servs: 0 }, this.stats);
+    for (let i = 0; i < N * N; i++) this.own[i] = this.kind[i] === K.BLD ? i - (d.own[i] || 0) : -1;
+    for (let i = 0; i < N * N; i++) if (this.kind[i] === K.RUBBLE) this.kind[i] = this.zone[i] ? K.ZONE : K.EMPTY;
+    this.netDirty = true; this.covDirty = true; this.rebuildNet(); this.updateCoverage(); this.updateUtil(); this.recount(); this.analyze();
+  }
+}
