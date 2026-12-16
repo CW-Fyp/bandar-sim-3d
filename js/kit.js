@@ -20,9 +20,17 @@ export const CAR_LIST = [...CARS[0], ...CARS[1], ...CARS[2]];
 const loader = new GLTFLoader();
 const box = new THREE.Box3(), size = new THREE.Vector3(), ctr = new THREE.Vector3();
 
+// Ambil GLB. Sandaran: models/pack.json (base64) untuk hos yang tak boleh hidang .glb (cth. artifact Claude)
+let pack = null;
+async function getBuf(url) {
+  try { const r = await fetch(url); if (r.ok) { const b = await r.arrayBuffer(); if (new DataView(b).getUint32(0, true) === 0x46546c67) return b; } } catch (e) { /* guna pek */ }
+  pack ||= await (await fetch('models/pack.json')).json();
+  const bin = atob(pack[url]), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer;
+}
+
 async function bake(fam, name, cfg) {
   const base = `models/${fam}/`;
-  const buf = await (await fetch(base + name + '.glb')).arrayBuffer();
+  const buf = await getBuf(base + name + '.glb');
   const gltf = await new Promise((ok, no) => loader.parse(buf, base, ok, no));
   gltf.scene.updateMatrixWorld(true);
   const parts = []; let map = null;
