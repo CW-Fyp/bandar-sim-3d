@@ -10,6 +10,7 @@ import { makeMaterials } from './models.js';
 import { Sim, K } from './sim.js';
 import { CityView, tw } from './city.js';
 import { Traffic } from './traffic.js';
+import { loadKit } from './kit.js';
 import { initAudio, setAudio, setAmbient, SFX } from './audio.js';
 import { loadSet, saveSet, loadCity, saveCity, delCity, makeDaily, today } from './save.js';
 
@@ -151,14 +152,14 @@ function renderSub() {
     openCat = null; renderSub(); markCats(); };
 }
 function setTool(t, zone = 0, key = null) {
-  tool.t = t; tool.zone = zone; tool.key = key; drag = null; G.view && G.view.showTiles([], '#fff'); G.view && G.view.showGhost(null);
+  pending = null; $('confirm').classList.add('hidden'); tool.t = t; tool.zone = zone; tool.key = key; drag = null; G.view && G.view.showTiles([], '#fff'); G.view && G.view.showGhost(null);
   const name = t === 'road' ? 'Jalan — seret untuk bina' : t === 'bull' ? 'Roboh — seret kawasan' : t === 'zone' ? (zone ? 'Zon ' + ZNAME[zone] : 'Nyahzon') + ' — seret kawasan' : t === 'bld' ? BLD[key].n + ' — ketik untuk letak' : '';
   $('toolTag').classList.toggle('hidden', !t); $('toolName').textContent = name; markCats();
 }
 $('toolX').onclick = () => { SFX.click(); setTool(null); };
 
 // ---------- Input penunjuk ----------
-const ptrs = new Map(); let drag = null, gest = null, tapInfo = null;
+const ptrs = new Map(); let pending = null, drag = null, gest = null, tapInfo = null;
 function previewDrag() {
   if (!drag) return; const { a, b } = drag; const list = [];
   if (tool.t === 'road') { // laluan bentuk L
@@ -175,17 +176,37 @@ function previewDrag() {
     if (tool.t === 'bull') { if (s.kind[i] || s.tree[i]) { n++; cost += s.kind[i] ? COST.bulldoze : COST.tree; return '#ff5a4a'; } return '#ffffff55'; }
     return '#fff';
   };
-  G.view.showTiles(drag.list, col);
+  G.view.showTiles(drag.list, col); drag.n = n; drag.cost = cost;
   $('toolName').textContent = `${tool.t === 'road' ? 'Jalan' : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${n} petak · ${money(cost)}`;
 }
-function applyDrag() {
-  if (!drag || !drag.list) return; const s = G.sim; let ok = 0;
-  for (const i of drag.list) { let r = false;
+function applyList(list) {
+  const s = G.sim; let ok = 0;
+  for (const i of list) { let r = false;
     if (tool.t === 'road') r = s.road(i); else if (tool.t === 'zone') r = s.setZone(i, tool.zone); else if (tool.t === 'bull') r = s.bulldoze(i);
     if (r) ok++; else if (s.money < 3) break; }
-  if (ok) (tool.t === 'road' ? SFX.road : tool.t === 'bull' ? SFX.bull : SFX.zone)();
-  G.view.showTiles([], '#fff'); setTool(tool.t, tool.zone, tool.key); drag = null; flushEvents();
+  if (ok) (tool.t === 'road' ? SFX.road : tool.t === 'bull' ? SFX.bull : SFX.zone)(); else SFX.error();
+  setTool(tool.t, tool.zone, tool.key); flushEvents();
 }
+// Pengesahan: binaan hanya dikenakan kos selepas tekan Sahkan
+function setPending(p) {
+  pending = p; const bar = $('confirm');
+  if (!p) { bar.classList.add('hidden'); $('toolTag').classList.toggle('hidden', !tool.t); return; }
+  $('cText').textContent = p.label; $('cOk').disabled = G.sim.money < p.cost; $('cOk').textContent = G.sim.money < p.cost ? 'Duit tak cukup' : 'Sahkan · ' + money(p.cost);
+  bar.classList.remove('hidden'); $('toolTag').classList.add('hidden');
+}
+function cancelPending() { if (!pending) return; const t = pending.t; setPending(null); G.view.showTiles([], '#fff'); if (t === 'bld') G.view.showGhost(null); SFX.click(); }
+function confirmPending() {
+  const p = pending; if (!p) return;
+  if (G.sim.money < p.cost) { SFX.error(); toast('Duit tak cukup', 'bad'); return; }
+  if (p.t === 'bld') { if (G.sim.place(p.key, p.gx, p.gz)) { SFX.build(); } else SFX.error(); setPending(null); G.view.showGhost(null); flushEvents(); return; }
+  setPending(null); applyList(p.list);
+}
+function holdDrag() {
+  if (!drag || !drag.list || !drag.list.length) { drag = null; return; }
+  if (!drag.n) { drag = null; G.view.showTiles([], '#fff'); SFX.error(); return; } // tiada apa nak dibina
+  setPending({ t: tool.t, list: drag.list, cost: drag.cost, label: `${tool.t === 'road' ? 'Jalan' : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${drag.n} petak` }); drag = null;
+}
+$('cOk').onclick = confirmPending; $('cNo').onclick = cancelPending;
 function ghostAt(t) { if (!t) { G.view.showGhost(null); return; } const s = BLD[tool.key].size, x = t.x - (s > 1 ? 0 : 0), z = t.z; tool.gx = x; tool.gz = z; G.view.showGhost(tool.key, x, z, !G.sim.canPlace(tool.key, x, z)); }
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 // elak 'klik hantu' selepas sentuhan (klik tersasar ke panel yang baru dibuka)
@@ -196,13 +217,14 @@ canvas.addEventListener('pointerdown', (e) => {
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button, t: performance.now() });
   if (ptrs.size === 2) { drag = null; G.view.showTiles([], '#fff'); const [p, q] = [...ptrs.values()]; gest = { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), m: groundAt((p.x + q.x) / 2, (p.y + q.y) / 2) }; return; }
   if (ptrs.size > 2) return;
+  if (e.button === 0 && pending && tool.t) { const keep = pending.t === 'bld'; setPending(null); if (!keep) G.view.showTiles([], '#fff'); }
   if (e.button === 0 && (tool.t === 'road' || tool.t === 'zone' || tool.t === 'bull')) { const t = tileAt(e.clientX, e.clientY); if (t) { drag = { a: t, b: t }; previewDrag(); } }
   if (e.button === 0 && tool.t === 'bld') ghostAt(tileAt(e.clientX, e.clientY));
   if (e.button === 0 && !tool.t) tapInfo = { g: groundAt(e.clientX, e.clientY) };
 });
 canvas.addEventListener('pointermove', (e) => {
   const p = ptrs.get(e.pointerId);
-  if (!p) { if (G.playing && tool.t === 'bld' && e.pointerType === 'mouse') ghostAt(tileAt(e.clientX, e.clientY)); return; }
+  if (!p) { if (G.playing && tool.t === 'bld' && e.pointerType === 'mouse' && !pending) ghostAt(tileAt(e.clientX, e.clientY)); return; }
   const px = p.x, py = p.y; p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size === 2 && gest) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
     cam.tdist *= gest.d / Math.max(d, 1); cam.tyaw -= (ang - gest.a); gest.d = d; gest.a = ang; cam.dist = cam.tdist; cam.yaw = cam.tyaw; placeCamera(1);
@@ -218,11 +240,11 @@ function endPtr(e) {
   if (gest) { if (ptrs.size < 2) gest = null; if (ptrs.size === 1) { const q = [...ptrs.values()][0]; q.sx = -999; } return; }
   const moved = Math.hypot(p.x - p.sx, p.y - p.sy);
   G.lastTap = { moved: Math.round(moved), ms: Math.round(performance.now() - p.t), tool: tool.t, drag: !!drag, b: p.b };
-  if (drag) { applyDrag(); return; }
-  if (tool.t === 'bld' && p.b === 0) { const t = tileAt(e.clientX, e.clientY); if (t) { ghostAt(t); if (G.sim.place(tool.key, tool.gx, tool.gz)) { SFX.build(); flushEvents(); } else { SFX.error(); flushEvents(); } } return; }
+  if (drag) { holdDrag(); return; }
+  if (tool.t === 'bld' && p.b === 0) { const t = tileAt(e.clientX, e.clientY); if (t) { ghostAt(t); const err = G.sim.canPlace(tool.key, tool.gx, tool.gz); if (err) { SFX.error(); toast(err, 'bad'); flushEvents(); } else setPending({ t: 'bld', key: tool.key, gx: tool.gx, gz: tool.gz, cost: BLD[tool.key].cost, label: BLD[tool.key].n }); } return; }
   if (!tool.t && p.b === 0 && moved < 12 && performance.now() - p.t < 1000) { const t = tileAt(e.clientX, e.clientY); if (t && t.in) showInfo(t.i); else closeInfo(); }
 }
-canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', (e) => { drag = null; G.view && G.view.showTiles([], '#fff'); ptrs.delete(e.pointerId); gest = null; });
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', (e) => { drag = null; if (pending && pending.t !== 'bld') cancelPending(); G.view && G.view.showTiles([], '#fff'); ptrs.delete(e.pointerId); gest = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!G.playing) return; cam.tdist *= Math.pow(1.0015, e.deltaY); clampCam(); }, { passive: false });
 // papan kekunci
 const held = new Set(); let waitKey = null;
@@ -230,6 +252,7 @@ function keyAction(code) { for (const [a, ks] of Object.entries(ST.keys)) if (ks
 addEventListener('keydown', (e) => {
   if (waitKey) { e.preventDefault(); const [a, slot] = waitKey; ST.keys[a] = [...ST.keys[a]]; ST.keys[a][slot] = e.code === 'Escape' ? '' : e.code; saveSet(ST); waitKey = null; openSettings('keys'); return; }
   if (!G.playing || $('panel').classList.contains('show')) { if (e.code === 'Escape' && $('panel').classList.contains('show')) closePanel(); return; }
+  if (pending && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); confirmPending(); return; }
   const a = keyAction(e.code); if (!a) return; e.preventDefault();
   if (a === 'pause') setSpeed(G.speed ? 0 : (G.lastSpeed || 1)); else if (a === 'speed') setSpeed(G.speed >= 4 ? 1 : G.speed ? G.speed * 2 : 1);
   else if (a === 'bull') pickCat('bull'); else if (a === 'road') pickCat('road'); else if (a === 'esc') { setTool(null); openCat = null; renderSub(); closeInfo(); }
@@ -528,6 +551,7 @@ function frame(now) {
 buildCats(); applySettings();
 new ResizeObserver(() => document.documentElement.style.setProperty('--hudH', document.querySelector('.top').offsetHeight + 'px')).observe(document.querySelector('.top'));
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
+await loadKit();
 loadWorld(MAPS[0], null, true); cam.tdist = cam.dist = 46; cam.tpitch = cam.pitch = 0.62; G.tod = 0.7; refreshMenu(); resize();
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !inPreview() && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });

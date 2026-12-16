@@ -104,6 +104,10 @@ body:not(.touchui) .cambtns{display:none}
 .item i{display:block;height:4px;border-radius:2px;margin-bottom:2px}
 .tooltag{background:var(--panel);border-radius:12px;padding:4px 4px 4px 12px;display:flex;gap:10px;align-items:center;font-size:13px;font-weight:700}
 .tooltag button{background:rgba(255,255,255,.14);border-radius:9px;min-height:36px;padding:0 12px}
+.confirm{background:var(--panel);border:1px solid rgba(242,177,52,.55);border-radius:14px;padding:5px 5px 5px 14px;display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.confirm button{border-radius:10px;min-height:42px;padding:0 14px;font-weight:800;background:rgba(255,255,255,.14)}
+.confirm #cOk{background:var(--acc,#f2b134);color:#10202e}
+.confirm #cOk:disabled{background:rgba(255,255,255,.12);color:#ff9a8f}
 
 /* panel maklumat petak */
 .info{position:absolute;right:calc(8px + var(--sar));top:calc(var(--hudH,52px) + 6px);width:min(300px,calc(100vw - 16px));background:var(--panel2);border-radius:16px;padding:14px;border:1px solid rgba(255,255,255,.1);max-height:calc(100% - 200px);overflow:auto;touch-action:pan-y}

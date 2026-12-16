@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { N } from './data.js';
 import { K } from './sim.js';
 import { carGeo, carLightGeo } from './models.js';
+import { kit, CARS, CAR_LIST } from './kit.js';
 
 const COLS = ['#e74c3c', '#ecf0f1', '#2c3e50', '#3498db', '#95a5a6', '#f1c40f', '#1abc9c', '#8e44ad', '#d35400', '#bdc3c7', '#16a085', '#c0392b'];
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
@@ -11,7 +12,8 @@ export class Traffic {
   constructor(sim, scene, cap = 140) {
     this.sim = sim; this.cap = cap; this.cars = []; this.roads = []; this.byComp = {}; this.ver = -1; this.spawnAcc = 0;
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.25 });
-    this.meshes = [0, 1, 2].map((k) => { const m = new THREE.InstancedMesh(carGeo(k), mat, cap); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; });
+    this.useKit = kit.ready;
+    this.meshes = (this.useKit ? CAR_LIST.map((n) => kit.geo['car/' + n]) : [0, 1, 2].map((k) => carGeo(k))).map((geo) => { const m = new THREE.InstancedMesh(geo, this.useKit ? kit.mat.car : mat, cap); m.count = 0; m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m; });
     for (const m of this.meshes) { m.setColorAt(0, _c.set('#fff')); }
     this.lightMat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
     this.lights = new THREE.InstancedMesh(carLightGeo(), this.lightMat, cap * 3); this.lights.count = 0; this.lights.frustumCulled = false; scene.add(this.lights);
@@ -49,8 +51,9 @@ export class Traffic {
     if (b === a) return; const p = this.path(a, b); if (!p || p.length < 3) return;
     const rr = Math.random(), ind = this.sim.jobsI / Math.max(1, this.sim.pop + this.sim.jobsI);
     const kind = rr < 0.08 && this.sim.pop > 400 ? 1 : rr < 0.08 + 0.12 + ind * 0.3 ? 2 : 0;
-    const col = kind === 1 ? (Math.random() < 0.5 ? '#f1c40f' : '#2e86c1') : kind === 2 ? (Math.random() < 0.6 ? '#ecf0f1' : '#e67e22') : COLS[(Math.random() * COLS.length) | 0];
-    this.cars.push({ path: p, pts: this.makePts(p), k: 0, t: 0, kind, col: new THREE.Color(col), sp: (kind === 0 ? 1.5 : 1.1) * (0.85 + Math.random() * 0.3), h: null });
+    const model = this.useKit ? CAR_LIST.indexOf(CARS[kind][(Math.random() * CARS[kind].length) | 0]) : kind;
+    const col = this.useKit ? '#ffffff' : kind === 1 ? (Math.random() < 0.5 ? '#f1c40f' : '#2e86c1') : kind === 2 ? (Math.random() < 0.6 ? '#ecf0f1' : '#e67e22') : COLS[(Math.random() * COLS.length) | 0];
+    this.cars.push({ path: p, pts: this.makePts(p), k: 0, t: 0, kind, model, col: new THREE.Color(col), sp: (kind === 0 ? 1.5 : 1.1) * (0.85 + Math.random() * 0.3), h: null });
   }
   update(dt, night, visible = true) {
     const s = this.sim;
@@ -60,7 +63,7 @@ export class Traffic {
     if (this.cars.length > target + 5) this.cars.length = target;
     this.density.fill(0);
     for (const c of this.cars) { const i = c.path[Math.min(c.path.length - 1, Math.floor((c.k + c.t) / 1))]; if (i !== undefined) this.density[i] += 1; }
-    const counts = [0, 0, 0]; let li = 0;
+    const counts = this.meshes.map(() => 0); let li = 0;
     for (let n = this.cars.length - 1; n >= 0; n--) {
       const c = this.cars[n];
       const ti = c.path[Math.min(c.path.length - 1, c.k)]; const cong = Math.min(1, (this.density[ti] || 0) / 4);
@@ -74,8 +77,8 @@ export class Traffic {
       const hd = Math.atan2(b[0] - a[0], b[1] - a[1]);
       if (c.h === null) c.h = hd; let d = hd - c.h; d = Math.atan2(Math.sin(d), Math.cos(d)); c.h += d * Math.min(1, dt * 10);
       if (!visible) continue;
-      const m = this.meshes[c.kind], id = counts[c.kind]++;
-      _q.setFromAxisAngle(_y, c.h); _p.set(x, 0.035, z); _m.compose(_p, _q, _s);
+      const m = this.meshes[c.model], id = counts[c.model]++;
+      _q.setFromAxisAngle(_y, c.h); _p.set(x, this.useKit ? 0.02 : 0.035, z); _m.compose(_p, _q, _s);
       m.setMatrixAt(id, _m); m.setColorAt(id, c.col);
       if (night > 0.3 && li < this.lights.instanceMatrix.count) this.lights.setMatrixAt(li++, _m);
     }

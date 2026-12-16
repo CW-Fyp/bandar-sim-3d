@@ -4,6 +4,7 @@ import { N, B, E, BLD, BKEYS } from './data.js';
 import { K } from './sim.js';
 import { T, rng } from './world.js';
 import * as M from './models.js';
+import { kit, zoneKit, roadKit } from './kit.js';
 const { ZVARS } = M;
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
@@ -51,8 +52,8 @@ export class CityView {
       const arr = lists[key]; let m = this.roadMesh[key];
       if (!m || m.userData.cap < arr.length) {
         if (m) { this.root.remove(m); m.dispose(); }
-        this.roadGeo[key] ||= M.roadGeo(+key.slice(1), key[0] === 'b');
-        m = new THREE.InstancedMesh(this.roadGeo[key], this.mats.plain, Math.max(32, arr.length * 2)); m.userData.cap = Math.max(32, arr.length * 2); m.receiveShadow = true; m.castShadow = key[0] === 'b'; this.roadMesh[key] = m; this.root.add(m);
+        const rk = key[0] === 'r' ? roadKit(+key.slice(1)) : null; this.roadGeo[key] ||= rk || M.roadGeo(+key.slice(1), key[0] === 'b');
+        m = new THREE.InstancedMesh(this.roadGeo[key], rk ? kit.mat.road : this.mats.plain, Math.max(32, arr.length * 2)); m.userData.cap = Math.max(32, arr.length * 2); m.receiveShadow = true; m.castShadow = key[0] === 'b'; this.roadMesh[key] = m; this.root.add(m);
       }
       arr.forEach((i, n) => { const [x, z] = tw(i); _m.makeTranslation(x, 0, z); m.setMatrixAt(n, _m); }); m.count = arr.length; m.instanceMatrix.needsUpdate = true;
     }
@@ -88,9 +89,9 @@ export class CityView {
   pool(key, type, lvl, v, need) {
     let p = this.zpool[key];
     if (!p || p.cap < need) {
-      const geo = p ? p.mesh.geometry : M.zoneGeo(type, lvl, v); const cap = Math.max(16, need * 2);
+      const zk = p ? null : zoneKit(type, lvl, v); const geo = p ? p.mesh.geometry : zk ? zk.geo : M.zoneGeo(type, lvl, v), mat = p ? p.mesh.material : zk ? zk.mat : this.mats.arr; const cap = Math.max(16, need * 2);
       if (p) { this.root.remove(p.mesh); p.mesh.dispose(); }
-      const mesh = new THREE.InstancedMesh(geo, this.mats.arr, cap); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.shared = true; mesh.frustumCulled = false;
+      const mesh = new THREE.InstancedMesh(geo, mat, cap); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.shared = true; mesh.userData.kit = !!zk || !!(p && p.mesh.userData.kit); mesh.frustumCulled = false;
       mesh.setColorAt(0, _c.set('#fff')); p = this.zpool[key] = { mesh, cap, h: M.zoneHeight(type, lvl, v) }; this.root.add(mesh);
     }
     return p;
@@ -117,7 +118,7 @@ export class CityView {
       g.list.forEach((i, n) => {
         const [x, z] = tw(i); const rot = this.facing(i); _q.setFromAxisAngle(_y, rot); const a = this.anim.get(i); const sc = a !== undefined ? Math.min(1, (this.time - a) / 1.2) : 1;
         _m.compose(_p.set(x, 0, z), _q, _s.set(1, Math.max(0.02, sc), 1)); m.setMatrixAt(n, _m);
-        const h = hash(i, s.vari[i]); let col = _c.setHSL(0.08 + h * 0.5, 0.25, 0.86 + h * 0.14);
+        const h = hash(i, s.vari[i]); let col = m.userData.kit ? _c.setHSL(0.1 + h * 0.08, 0.1, 0.9 + h * 0.1) : _c.setHSL(0.08 + h * 0.5, 0.25, 0.86 + h * 0.14);
         if (!s.pow[i] || !s.wat[i] || s.flood[i] > 0) col = _c.set('#9a9a9a'); if (s.fire[i] > 0) col = _c.set('#5a4a40');
         m.setColorAt(n, col); this.slot[i] = { m, n, rot };
       });
@@ -296,7 +297,7 @@ export class CityView {
     this.lampHeadMat.color.setRGB(1, 0.95, 0.8).multiplyScalar(0.35 + night * 2.2);
     for (const g of this.spec.values()) g.traverse((o) => { if (o.userData.nightGlow) o.material.opacity = night > 0.3 ? 1 : 0; });
     this.zov.m.material.color.setScalar(1 - night * 0.5);
-    this.mats.winR.emissiveIntensity = night * 0.9; this.mats.winO.emissiveIntensity = night * 1.0 + 0.02;
+    for (const m of kit.night) m.emissiveIntensity = night * 0.9 + 0.01; this.mats.winR.emissiveIntensity = night * 0.9; this.mats.winO.emissiveIntensity = night * 1.0 + 0.02;
     this.emitters(dt); this.fxTick(dt);
     this.iconT = (this.iconT || 0) + dt; if (this.iconT > 1) { this.iconT = 0; this.syncIcons(); if (this.mode) this.drawData(); }
   }

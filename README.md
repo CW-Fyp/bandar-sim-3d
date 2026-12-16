@@ -24,3 +24,7 @@ python3 -m http.server 8000
 Buka http://localhost:8000
 
 Three.js r160 (lesen MIT) disimpan dalam `vendor/`. Tiada build step.
+
+
+## Kredit aset
+Model bangunan, jalan dan kereta: Kenney (kenney.nl), lesen CC0. Lihat `models/LICENSE-Kenney.txt`.

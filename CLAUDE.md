@@ -15,14 +15,16 @@ manifest.webmanifest  PWA (fullscreen, orientation any)
 sw.js                 Service worker network-first, cache 'bandar-sim-v1' — KEMAS KINI senarai FILES bila tambah fail
 js/data.js            N=64 (grid boleh bina), B=26 jidar hiasan, E=116 dunia; CAP penduduk/pekerjaan ikut tahap; ZPOW/ZWAT; COST; BLD (19 bangunan khas: util/serv/rec/mark, kos, penyelenggaraan, saiz 1/2, bekalan, jejari, buka ikut penduduk); MAPS (3); RANKS; MISSIONS (16); DAILY (8); ACH (12); ACTIONS & DEFAULT_KEYS; MONTHS
 js/world.js           Jana peta (noise Perlin bersemai) → terr (LAND/WATER/HILL/SAND) + tree untuk E×E; mesh rupa bumi (2 bucu/petak, tanah boleh bina rata y=0, bukit, dasar laut); air shader (gelombang, fresnel, kilauan); langit shader (kecerunan, matahari, bulan, bintang, awan)
-js/models.js          Pembina geometri GB (kotak bertingkap, bumbung pelana, silinder…) → BufferGeometry 3 kumpulan bahan [biasa, tingkap kediaman, kaca pejabat]; tekstur tingkap kanvas + emissive malam; zoneGeo(jenis,tahap,varian) — rumah kampung bertiang, teres, banglo, kedai 2 tingkat, pangsapuri, menara, pencakar langit, kilang, gudang…; specialGeo untuk 19 bangunan khas; jalan ikut topeng sambungan (16) + jambatan; pokok (biasa, pain, kelapa); kereta/bas/lori; lampu jalan; runtuhan
+js/kit.js             Pemuat model 3D kit (GLTFLoader): muat GLB dari models/, gabung jadi satu BufferGeometry, skala muat 1 petak, bahan per keluarga (com/ind/road/car), peta emissive tingkap malam (dari piksel biru palet). zoneKit(jenis,tahap,varian) & roadKit(topeng; pilih kepingan + putaran). Jika gagal dimuat -> jatuh balik ke models.js.
+js/models.js          (model buatan kod: kini hanya sandaran + bangunan khas, jambatan, lampu, pokok, runtuhan) Pembina geometri GB (kotak bertingkap, bumbung pelana, silinder…) → BufferGeometry 3 kumpulan bahan [biasa, tingkap kediaman, kaca pejabat]; tekstur tingkap kanvas + emissive malam; zoneGeo(jenis,tahap,varian) — rumah kampung bertiang, teres, banglo, kedai 2 tingkat, pangsapuri, menara, pencakar langit, kilang, gudang…; specialGeo untuk 19 bangunan khas; jalan ikut topeng sambungan (16) + jambatan; pokok (biasa, pain, kelapa); kereta/bas/lori; lampu jalan; runtuhan
 js/sim.js             Kelas Sim: petak (kind/zone/lvl/vari/bld/own), tindakan (road, setZone, place, bulldoze, extinguish), rangkaian jalan (komponen BFS), utiliti ikut komponen jalan (bekalan vs guna), liputan perkhidmatan, analyze() bulanan (pencemaran, jenayah, nilai tanah, kegembiraan, permintaan), economy() (cukai, pelancongan, penyelenggaraan), grow() (bina/naik/turun tahap), hazards() (api merebak, runtuhan, banjir, cuaca), startStorm(), serialize()/load()
 js/city.js            CityView: InstancedMesh per varian bangunan zon (animasi naik dari tanah + debu), bangunan khas (Mesh + bilah turbin & roda gergasi berputar, lampu suar berkelip), jalan instanced per topeng, lampu jalan (bercahaya malam), pokok instanced (hiasan luar grid + dalam grid), kanvas lapisan zon & banjir, lapisan data (10 jenis), kursor/pratonton/ghost bangunan + cincin liputan, zarah (api, asap cerobong, debu), hujan, ikon masalah (letrik/air/jalan)
 js/traffic.js         Kereta/bas/lori atas jalan, BFS laluan, **pandu sebelah kiri** (Malaysia), kesesakan → sim.traf; lampu kereta waktu malam
 js/audio.js           WebAudio sintesis: muzik santai pentatonik, ambien bandar & hujan, guruh, kesan UI (bina, roboh, wang, misi, siren api)
 js/save.js            localStorage 'bandarSim.set' (tetapan) & 'bandarSim.save.<petaId>' (satu slot setiap peta); makeDaily() — 3 misi harian ikut tarikh
 js/main.js            Renderer + composer (bloom) + peta persekitaran pantulan kaca, kamera orbit (gerak/zum/putar/condong), input (tetikus, sentuhan 1 & 2 jari, papan kekunci boleh ditukar), alat (jalan L, zon segi empat, roboh, letak bangunan), UI panel (misi/harian/pencapaian/pangkat, bajet & cukai, lapisan, menu jeda, tetapan, bantuan, pasang PWA), kitaran siang-malam & cuaca, kilat, auto-grafik, simpan auto
-vendor/               three.module.min.js r160 + addons/postprocessing & shaders
+models/               Model GLB kit CC0 (Kenney City Kit Commercial/Industrial/Roads, Car Kit) dipilih sahaja (~5 MB): com/ ind/ road/ car/ masing-masing dengan Textures/colormap.png + LICENSE-Kenney.txt
+vendor/               three.module.min.js r160 + addons/postprocessing, shaders, loaders/GLTFLoader.js, utils/BufferGeometryUtils.js
 icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 ```
 
@@ -40,12 +42,22 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - Semua nama bangunan/mercu tanda **rekaan/generik** — tiada jenama atau logo game sebenar.
 - `window.__game` untuk ujian Playwright (G, cam, startGame, setSpeed, setLayer, openGoals, openBudget, openSettings, doSave, showInfo…).
 
+- **Model kit (v1.1):** bangunan zon, jalan & kereta guna model Kenney (CC0). Pemetaan: R1 com a-d; R2 com f,g,i; R3 skyscraper d,e,b; C1 com e,h,b; C2 com k,g,i; C3 skyscraper a,c,b; I1 ind h,i,k; I2 ind b,e,l; I3 ind d,o. Jalan: kepingan end/straight/bend/intersection(T)/crossroad diputar ikut topeng (bit 1=U(-z) 2=T(+x) 4=S(+z) 8=B(-x); asas kit: lurus=T+B, selekoh=B+S, hujung=T, T=B+T+S). Model berat (>2,600 segitiga) tidak dipilih demi phone. Bangunan khas (19), jambatan, lampu, pokok masih buatan kod.
+- **Pengesahan binaan (v1.1):** jalan/zon/roboh/bangunan TIDAK terus dikenakan kos. Selepas seret/ketik keluar bar `#confirm` (Batal / Sahkan · $kos); duit hanya ditolak bila Sahkan (atau Enter). Seret baru menggantikan pratonton; Esc/Batal membuang; butang dilumpuhkan jika duit tak cukup. Pembetulan: `pending` diisytiharkan bersama `drag` (elak TDZ).
+- Kad kit memuatkan bahan berasingan per keluarga kerana palet warna setiap kit berbeza.
+
 ## Sejarah
 - **v1.0 (2026-12-07):** keseluruhan game dibina. Rujukan dicari: SimCity BuildIt (dikritik kerana timer & banyak mata wang → dielakkan), Pocket City (dipuji sebagai "Cities: Skylines di phone"), Cities: Skylines (trafik, utiliti, lapisan data), Tropico 6 (cuaca/bencana, kegembiraan, pelancongan).
   Ujian Chrome headless (SwiftShader): PC 1280×720, phone potret 390×844 & landskap 844×390 dengan sentuhan CDP sebenar (seret jalan, seret zon, cubit zum, ketik maklumat), simulasi 4x hingga 4,000+ penduduk, misi & ganjaran, misi harian dituntut, padam api, ribut + banjir, simpan → muat semula → Sambung, tukar kekunci, grafik RENDAH. Tiada ralat konsol.
   Pembetulan semasa ujian: import ZVARS salah modul; kawasan dalam blok tidak bersambung (jarak jalan ≤3); pam air dibanjiri → seluruh bandar tiada air (utiliti kebal banjir); asap cerobong terlalu besar; kaca pencakar langit terlalu gelap (tekstur & peta pantulan); malam terlalu gelap; HUD potret bertindih (2 baris + flex:none); butang sub-menu/maklumat tercabut kerana dilukis semula setiap saat; klik hantu selepas ketik peta menutup/menekan butang panel; tingkap silinder teregang; skrin Pilih Peta tidak di tengah.
 
+- **v1.1 (2026-12-16):** model kit menggantikan model kod untuk zon/jalan/kereta; tingkap menyala malam; pengesahan Sahkan/Batal. Ujian: t1–t9, final, fon phone potret/landskap (sentuhan CDP) lulus. Pembetulan: ujian lama tunggu 3 s (kini tunggu `__game`); ujian jalan perlu klik Sahkan; tapak diulang.
+
 ## Isu tertunggak / idea
+- Prestasi model kit pada phone sebenar belum diuji (SwiftShader ~10 FPS sahaja): kira-kira 1,100–3,000 segitiga/bangunan; auto-grafik akan turun ke RENDAH (tiada bayang/bloom). Jika berat: guna varian low-detail Kenney bila zum jauh.
+- Gabungan gaya: bangunan khas & pokok masih gaya kod, bukan kit — boleh diganti (windmill/solar/water-tower ada dalam Industrial Kit).
+- Aset lain yang dimuat naik (Furniture, Food, Office, Restaurant, Characters, Racing, Factory, Downtown MegaKit) belum digunakan dalam game ini.
+- Cadangan rujukan (belum dibina, menunggu pilihan pengguna): daerah & polisi, bas awam, jalan besar/lengkung, trafik bijak, pengkhususan, sampah, musim, sandbox, mod foto, peta besar.
 - Ujian prestasi hanya pada SwiftShader (perisian, ~10 FPS) — perlu cuba di phone sebenar; auto-grafik akan turunkan jika berat.
 - Tiada kenderaan kecemasan (bomba) bergerak; api dipadam terus dalam liputan.
 - Tiada lebuh raya/jalan besar, pengangkutan awam (bas/MRT), atau zon ketumpatan berbeza.
