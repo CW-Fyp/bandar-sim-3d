@@ -16,7 +16,9 @@ export const ZPOW = { 1: [0, 1, 4, 12], 2: [0, 2, 6, 16], 3: [0, 5, 11, 20] };  
 export const ZWAT = { 1: [0, 1, 4, 12], 2: [0, 1, 4, 10], 3: [0, 4, 9, 16] };    // guna air
 
 // Kos asas
-export const COST = { road: 12, bridge: 60, zone: 6, bulldoze: 3, tree: 2 };
+export const COST = { road: 12, bridge: 60, zone: 6, bulldoze: 3, tree: 2, roadL: [0, 12, 30, 70], bridgeL: [0, 60, 110, 170] };
+// Jalan tahap 1/2/3: kapasiti (lalu lintas), kelajuan kereta, penyelenggaraan sebulan per petak
+export const RLV = [null, { n: 'Jalan Biasa', cap: 1, sp: 1, up: 0.6, d: 'Murah. Muat sedikit kereta.' }, { n: 'Jalan Raya', cap: 1.8, sp: 1.25, up: 1.0, d: 'Lebih banyak kereta, lampu jalan & lintasan.' }, { n: 'Lebuh Raya Bandar', cap: 3, sp: 1.5, up: 1.6, d: 'Pembahagi jalan, paling lancar & laju.' }];
 
 // Bangunan khas. cat: util | serv | rec | mark. size: 1 atau 2 (petak sisi).
 // pw/wt = bekalan (positif) ; up = kos penyelenggaraan bulanan ; r = jejari liputan (petak)
@@ -40,14 +42,47 @@ export const BLD = {
   stadium:{ n: 'Stadium', cat: 'mark', cost: 45000, up: 300, size: 2, r: 16, unlock: 10000, mark: true, jobs: 60, d: 'Stadium bola. Pelancong & kegembiraan tinggi.' },
   tvt:    { n: 'Menara Tinjau', cat: 'mark', cost: 80000, up: 250, size: 1, r: 20, unlock: 25000, mark: true, jobs: 40, d: 'Menara tinjau setinggi awan, bersinar di malam hari.' },
   ferris: { n: 'Roda Gergasi', cat: 'mark', cost: 60000, up: 220, size: 2, r: 14, unlock: 40000, mark: true, jobs: 50, d: 'Roda gergasi berlampu di tepi air.' },
+  // Tambahan v1.2 (letak di hujung supaya simpanan lama kekal sah)
+  busstop:{ n: 'Perhentian Bas', cat: 'serv', cost: 800, up: 25, size: 1, r: 7, jobs: 2, unlock: 800, d: 'Bas awam berhenti di sini. Kurangkan kesesakan & naikkan kegembiraan.' },
+  dump:   { n: 'Tapak Pelupusan', cat: 'util', cost: 3500, up: 80, size: 2, r: 12, jobs: 12, unlock: 500, garb: true, d: 'Kutip sampah sekitar. Sedikit bau (nilai tanah turun dekat).' },
+  recycle:{ n: 'Pusat Kitar Semula', cat: 'util', cost: 9000, up: 160, size: 2, r: 15, jobs: 30, unlock: 3000, garb: true, d: 'Kutip & kitar semula sampah. Liputan lebih besar, bersih.' },
 };
 export const BKEYS = Object.keys(BLD);
+// Bangunan yang boleh dinaik taraf (tahap 1→3): liputan/bekalan lebih besar
+export const canUpgrade = (b) => b.cat === 'serv' || b.pw || b.wt || b.garb;
+export const upgCost = (b, lv) => Math.round(b.cost * 0.7 * lv);
+
+// Dasar bandar (dipilih di panel Dasar). up = kos sebulan.
+export const POLICIES = {
+  recycle: { n: 'Kempen Kitar Semula', up: 150, d: 'Sampah kurang, kegembiraan sedikit naik.' },
+  green: { n: 'Bandar Hijau', up: 200, d: 'Pencemaran -25%.' },
+  edu: { n: 'Pendidikan Percuma', up: 250, d: 'Liputan pendidikan +25% (bangunan lebih cepat naik tahap).' },
+  safe: { n: 'Rondaan Komuniti', up: 200, d: 'Jenayah -20%.' },
+  tour: { n: 'Kempen Pelancongan', up: 300, d: 'Pendapatan pelancongan +50%.' },
+  nocar: { n: 'Hari Tanpa Kenderaan', up: 120, d: 'Kesesakan -30%, perniagaan sedikit turun.' },
+  night: { n: 'Pasar Malam', up: 100, d: 'Cukai perniagaan +10%, bising sedikit (kegembiraan -1).' },
+  ind: { n: 'Insentif Industri', up: 150, d: 'Permintaan industri +, tetapi lebih cemar.' },
+};
+// Pengkhususan bandar (satu sahaja, dibuka pada 2,000 penduduk)
+export const SPECS = {
+  tour: { n: 'Bandar Pelancongan', cost: 5000, d: 'Pendapatan pelancongan x1.6, kegembiraan +2.' },
+  ind: { n: 'Bandar Perindustrian', cost: 5000, d: 'Cukai industri x1.25, permintaan industri +.' },
+  edu: { n: 'Bandar Pendidikan', cost: 5000, d: 'Liputan pendidikan x1.2, nilai tanah +.' },
+  tech: { n: 'Bandar Teknologi', cost: 9000, d: 'Cukai perniagaan x1.3. Dibuka pada 5,000 penduduk.' },
+};
+export const SEASON_N = { tengkujuh: 'Musim Tengkujuh', kemarau: 'Musim Kemarau', biasa: 'Musim Biasa' };
+export const seasonOf = (month) => { const m = month % 12; return m === 10 || m === 11 || m === 0 || m === 1 ? 'tengkujuh' : m >= 5 && m <= 7 ? 'kemarau' : 'biasa'; };
 
 // Peta: setiap satu dijana dengan benih + jenis
 export const MAPS = [
   { id: 'pulau', n: 'Pulau Tropika', d: 'Pulau dikelilingi laut biru, pantai pasir & bukit di tengah. Tanah terhad, pemandangan cantik.', seed: 7, kind: 'island', money: 60000 },
   { id: 'lembah', n: 'Lembah Sungai', d: 'Tanah besar luas dengan sungai berliku & tasik. Banyak ruang, perlu jambatan.', seed: 21, kind: 'river', money: 60000 },
   { id: 'teluk', n: 'Teluk Pergunungan', d: 'Teluk di kaki gunung. Pantai di satu sisi, bukit di sisi lain. Mencabar.', seed: 42, kind: 'bay', money: 60000 },
+  { id: 'kepulauan', n: 'Kepulauan Permata', d: 'Beberapa pulau kecil berdekatan. Jambatan jadi nadi bandar.', seed: 5, kind: 'archipelago', money: 70000 },
+  { id: 'delta', n: 'Delta Sungai', d: 'Tanah rata di muara dengan banyak alur sungai ke laut. Mudah dibina, rawan banjir.', seed: 77, kind: 'delta', money: 60000 },
+  { id: 'dataran', n: 'Dataran Hijau', d: 'Dataran luas dengan beberapa tasik kecil. Paling mudah untuk mula.', seed: 13, kind: 'plains', money: 50000 },
+  { id: 'semenanjung', n: 'Semenanjung Pantai', d: 'Tanah menjulur ke laut dengan pantai tiga sisi. Pemandangan hebat, tanah memanjang.', seed: 31, kind: 'peninsula', money: 60000 },
+  { id: 'tanah-tinggi', n: 'Tanah Tinggi', d: 'Dataran tinggi berbukit dengan tasik. Bukit tak boleh dibina, perlu rancang jalan.', seed: 88, kind: 'highland', money: 65000 },
 ];
 
 // Pangkat bandar ikut penduduk. Matlamat menang: Metropolis.

@@ -4,15 +4,17 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS } from './data.js';
+import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS, RLV, POLICIES, SPECS, SEASON_N, seasonOf, canUpgrade } from './data.js';
+import { advise } from './advisor.js';
 import { generateMap, buildTerrain, buildWater, buildSky, T } from './world.js';
 import { makeMaterials } from './models.js';
 import { Sim, K } from './sim.js';
 import { CityView, tw } from './city.js';
 import { Traffic } from './traffic.js';
+import { Peds } from './peds.js';
 import { loadKit } from './kit.js';
 import { initAudio, setAudio, setAmbient, SFX } from './audio.js';
-import { loadSet, saveSet, loadCity, saveCity, delCity, makeDaily, today } from './save.js';
+import { loadSet, saveSet, makeDaily, today, listSlots, loadSlot, saveSlot, delSlot, renameSlot, newSlotId, listFriends, addFriend, delFriend, encodeCity, decodeCity } from './save.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -56,7 +58,7 @@ function resize() {
 function setQuality(q, auto = false) {
   quality = q; const sh = q === 'high'; sun.castShadow = sh; renderer.shadowMap.enabled = sh;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
-  if (G.traffic) G.traffic.setCap(carCap()); resize();
+  if (G.traffic) G.traffic.setCap(carCap()); if (G.peds) G.peds.setCap(q === 'low' ? 40 : 90); resize();
   if (auto) toast('Grafik diturunkan ke RENDAH supaya lebih lancar');
 }
 const carCap = () => Math.round(({ many: 140, normal: 90, few: 40 }[ST.cars] || 90) * (quality === 'low' ? 0.5 : 1));
@@ -68,7 +70,7 @@ const cam = { x: 0, z: 0, dist: 34, yaw: 0.75, pitch: 0.85, tx: 0, tz: 0, tdist:
 function unloadWorld() {
   if (G.view) G.view.dispose(); if (G.terrain) { scene.remove(G.terrain.mesh); G.terrain.mesh.geometry.dispose(); }
   if (G.traffic) { for (const m of G.traffic.meshes) scene.remove(m); scene.remove(G.traffic.lights); }
-  if (G.view) scene.remove(G.view.rain);
+  if (G.view) scene.remove(G.view.rain); if (G.peds) G.peds.dispose();
 }
 function loadWorld(map, save = null, demo = false) {
   unloadWorld();
@@ -78,7 +80,7 @@ function loadWorld(map, save = null, demo = false) {
   sim.rebuildNet(); sim.updateCoverage(); sim.updateUtil(); sim.recount(); sim.analyze();
   if (demo) { sim.pow.fill(1); sim.wat.fill(1); sim.recount(); }
   G.view = new CityView(scene, sim, G.gen, G.terrain, mats, quality); G.view.setIconsVisible(!demo && ST.icons);
-  G.traffic = new Traffic(sim, scene, carCap());
+  G.traffic = new Traffic(sim, scene, carCap()); G.peds = new Peds(sim, scene, quality === 'low' ? 40 : 90);
   if (!sim.daily || sim.daily.date !== today()) sim.daily = makeDaily(sim.pop);
   G.lastPop = sim.pop; resize();
 }
@@ -118,10 +120,10 @@ function camAct(a, amt = 1) {
 }
 
 // ---------- Alat ----------
-const tool = { t: null, zone: 0, key: null };
+const tool = { t: null, zone: 0, key: null, rl: 1 };
 const CATS = [
   { id: 'view', n: 'Lihat', ic: 'i-view' }, { id: 'road', n: 'Jalan', ic: 'i-road' }, { id: 'zone', n: 'Zon', ic: 'i-zone' },
-  { id: 'util', n: 'Utiliti', ic: 'i-util' }, { id: 'serv', n: 'Awam', ic: 'i-serv' }, { id: 'rec', n: 'Taman', ic: 'i-rec' }, { id: 'mark', n: 'Mercu', ic: 'i-mark' }, { id: 'bull', n: 'Roboh', ic: 'i-bull' },
+  { id: 'util', n: 'Utiliti', ic: 'i-util' }, { id: 'serv', n: 'Awam', ic: 'i-serv' }, { id: 'rec', n: 'Taman', ic: 'i-rec' }, { id: 'mark', n: 'Mercu', ic: 'i-mark' }, { id: 'bull', n: 'Roboh', ic: 'i-bull' }, { id: 'city', n: 'Bandar', ic: 'i-goal' },
 ];
 let openCat = null;
 function buildCats() {
@@ -131,7 +133,7 @@ function buildCats() {
 function pickCat(id) {
   closeInfo();
   if (id === 'view') { setTool(null); openCat = null; }
-  else if (id === 'road') { setTool('road'); openCat = null; }
+  else if (id === 'road') { openCat = openCat === 'road' ? null : 'road'; if (openCat) setTool('road'); }
   else if (id === 'bull') { setTool('bull'); openCat = null; }
   else openCat = openCat === id ? null : id;
   renderSub(); markCats();
@@ -139,7 +141,12 @@ function pickCat(id) {
 function markCats() { for (const b of $('cats').children) { const id = b.dataset.cat; b.classList.toggle('on', openCat === id || (tool.t === 'road' && id === 'road') || (tool.t === 'bull' && id === 'bull') || (!tool.t && !openCat && id === 'view') || (tool.t === 'zone' && id === 'zone' && !openCat) || (tool.t === 'bld' && !openCat && BLD[tool.key].cat === id)); } }
 function renderSub() {
   const el = $('sub'); if (!openCat) { el.classList.add('hidden'); return; } el.classList.remove('hidden'); const pop = G.sim.pop;
-  if (openCat === 'zone') {
+  if (openCat === 'road') {
+    el.innerHTML = [1, 2, 3].map((l) => `<button class="item ${tool.t === 'road' && tool.rl === l ? 'on' : ''}" data-rl="${l}"><b>T${l} · ${RLV[l].n}</b><span>${money(COST.roadL[l])}/petak</span><em>${RLV[l].d} Seret tahap lebih tinggi di atas jalan sedia ada untuk naik taraf.</em></button>`).join('');
+  } else if (openCat === 'city') {
+    const tips = advise(G.sim, counts()).filter((t) => t.lv !== 'info').length;
+    el.innerHTML = [['tip', 'Penasihat', tips ? tips + ' perkara perlu perhatian' : 'Tip & cadangan'], ['dasar', 'Dasar', 'Polisi bandar'], ['spec', 'Pengkhususan', 'Bonus bandar'], ['foto', 'Mod foto', 'Kamera sinematik'], ['undo', 'Buat asal', 'Batalkan binaan terakhir']].map(([k, n, d]) => `<button class="item" data-city="${k}"><b>${n}</b><em>${d}</em></button>`).join('');
+  } else if (openCat === 'zone') {
     const z = [[1, 'Kediaman', '#43c45a', 'Rumah & pangsapuri'], [2, 'Perniagaan', '#3d8ff0', 'Kedai & pejabat'], [3, 'Industri', '#f2b134', 'Kilang & gudang'], [0, 'Nyahzon', '#9fb4c8', 'Buang zon kosong']];
     el.innerHTML = z.map(([k, n, c, d]) => `<button class="item ${tool.t === 'zone' && tool.zone === k ? 'on' : ''}" data-zone="${k}"><i style="background:${c}"></i><b>${n}</b><span>${k ? '$' + COST.zone + '/petak' : 'Percuma'}</span><em>${d}</em></button>`).join('');
   } else {
@@ -147,13 +154,15 @@ function renderSub() {
       return `<button class="item ${lock ? 'lock' : ''} ${tool.key === k ? 'on' : ''}" data-key="${k}"><b>${b.n}</b><span>${lock ? 'Buka: ' + fmt(b.unlock) + ' org' : money(b.cost)}</span><em>${b.pw ? 'Letrik +' + b.pw : b.wt ? 'Air +' + b.wt : b.r ? 'Liputan ' + b.r + ' petak' : ''} · ${b.size}×${b.size}</em></button>`; }).join('');
   }
   el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; SFX.click();
+    if (b.dataset.rl) { tool.rl = +b.dataset.rl; openCat = null; setTool('road'); toast(RLV[tool.rl].n + ' dipilih'); renderSub(); markCats(); return; }
+    if (b.dataset.city) { const k = b.dataset.city; openCat = null; renderSub(); markCats(); if (k === 'undo') doUndo(); else if (k === 'foto') startPhoto(); else openCity(k); return; }
     if (b.dataset.zone !== undefined) { setTool('zone', +b.dataset.zone); }
     else { const k = b.dataset.key; if (BLD[k].unlock > G.sim.pop) { toast(`${BLD[k].n} dibuka pada ${fmt(BLD[k].unlock)} penduduk`, 'bad'); return; } setTool('bld', 0, k); toast(BLD[k].d); }
     openCat = null; renderSub(); markCats(); };
 }
 function setTool(t, zone = 0, key = null) {
   pending = null; $('confirm').classList.add('hidden'); tool.t = t; tool.zone = zone; tool.key = key; drag = null; G.view && G.view.showTiles([], '#fff'); G.view && G.view.showGhost(null);
-  const name = t === 'road' ? 'Jalan — seret untuk bina' : t === 'bull' ? 'Roboh — seret kawasan' : t === 'zone' ? (zone ? 'Zon ' + ZNAME[zone] : 'Nyahzon') + ' — seret kawasan' : t === 'bld' ? BLD[key].n + ' — ketik untuk letak' : '';
+  const name = t === 'road' ? `Jalan T${tool.rl} — seret untuk bina` : t === 'bull' ? 'Roboh — seret kawasan' : t === 'zone' ? (zone ? 'Zon ' + ZNAME[zone] : 'Nyahzon') + ' — seret kawasan' : t === 'bld' ? BLD[key].n + ' — ketik untuk letak' : '';
   $('toolTag').classList.toggle('hidden', !t); $('toolName').textContent = name; markCats();
 }
 $('toolX').onclick = () => { SFX.click(); setTool(null); };
@@ -171,22 +180,35 @@ function previewDrag() {
   drag.list = list.slice(0, 900); const s = G.sim;
   let cost = 0, n = 0;
   const col = (i) => {
-    if (tool.t === 'road') { if (s.terr[i] === T.HILL || s.kind[i] === K.BLD) return '#ff5a4a'; if (s.kind[i] !== K.ROAD) { n++; cost += s.terr[i] === T.WATER ? COST.bridge : COST.road; } return s.terr[i] === T.WATER ? '#7fd3ff' : '#e8eef3'; }
+    if (tool.t === 'road') { if (s.terr[i] === T.HILL || s.kind[i] === K.BLD) return '#ff5a4a'; const br = s.terr[i] === T.WATER, tb = br ? COST.bridgeL : COST.roadL; if (s.kind[i] !== K.ROAD) { n++; cost += tb[tool.rl]; } else if ((s.rlvl[i] || 1) < tool.rl) { n++; cost += tb[tool.rl] - tb[s.rlvl[i] || 1]; return '#ffd54a'; } else return '#ffffff44'; return br ? '#7fd3ff' : '#e8eef3'; }
     if (tool.t === 'zone') { if (!s.buildable(i) || s.kind[i] === K.ROAD || s.kind[i] === K.BLD) return '#ff5a4a33'; if (tool.zone && !(s.kind[i] === K.ZONE && s.zone[i] === tool.zone)) { n++; cost += COST.zone; } return ['#ffffff', '#43c45a', '#3d8ff0', '#f2b134'][tool.zone]; }
     if (tool.t === 'bull') { if (s.kind[i] || s.tree[i]) { n++; cost += s.kind[i] ? COST.bulldoze : COST.tree; return '#ff5a4a'; } return '#ffffff55'; }
     return '#fff';
   };
   G.view.showTiles(drag.list, col); drag.n = n; drag.cost = cost;
-  $('toolName').textContent = `${tool.t === 'road' ? 'Jalan' : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${n} petak · ${money(cost)}`;
+  $('toolName').textContent = `${tool.t === 'road' ? 'Jalan T' + tool.rl : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${n} petak · ${money(cost)}`;
 }
 function applyList(list) {
-  const s = G.sim; let ok = 0;
+  const s = G.sim; let ok = 0; const sn = snap(list), lbl = tool.t;
   for (const i of list) { let r = false;
-    if (tool.t === 'road') r = s.road(i); else if (tool.t === 'zone') r = s.setZone(i, tool.zone); else if (tool.t === 'bull') r = s.bulldoze(i);
+    if (tool.t === 'road') r = s.road(i, tool.rl); else if (tool.t === 'zone') r = s.setZone(i, tool.zone); else if (tool.t === 'bull') r = s.bulldoze(i);
     if (r) ok++; else if (s.money < 3) break; }
-  if (ok) (tool.t === 'road' ? SFX.road : tool.t === 'bull' ? SFX.bull : SFX.zone)(); else SFX.error();
+  if (ok) { pushUndo(sn, lbl); (tool.t === 'road' ? SFX.road : tool.t === 'bull' ? SFX.bull : SFX.zone)(); } else SFX.error();
   setTool(tool.t, tool.zone, tool.key); flushEvents();
 }
+// ---------- Buat asal (pulihkan petak yang terjejas + pulangkan duit) ----------
+const TF = ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree', 'rlvl', 'blvl'];
+G.undo = [];
+function footprint(list) { const s = G.sim, set = new Set(); for (const i of list) { if (s.kind[i] === K.BLD) { const a = s.own[i], sz = BLD[BKEYS[s.bld[a] - 1]].size; for (let dz = 0; dz < sz; dz++) for (let dx = 0; dx < sz; dx++) set.add(a + dz * N + dx); } else set.add(i); } return [...set]; }
+function snap(list) { const s = G.sim, tiles = footprint(list); return { tiles, rec: tiles.map((i) => [...TF.map((f) => s[f][i]), s.own[i], s.fire[i]]), money: s.money }; }
+function pushUndo(sn, label) { const s = G.sim; G.undo.push({ tiles: sn.tiles, rec: sn.rec, cost: s.sandbox ? 0 : sn.money - s.money, label }); if (G.undo.length > 12) G.undo.shift(); updateUndoBtn(); }
+function doUndo() {
+  const u = G.undo.pop(); if (!u) { toast('Tiada apa untuk dibuat asal'); return; } const s = G.sim; if (pending) cancelPending();
+  u.tiles.forEach((i, k) => { const r = u.rec[k]; TF.forEach((f, j) => (s[f][i] = r[j])); s.own[i] = r[TF.length]; s.fire[i] = r[TF.length + 1]; s.touch(i); });
+  if (!s.sandbox) s.money += u.cost; s.netDirty = s.covDirty = s.utilDirty = true; SFX.click(); toast(`Dibuat asal${u.cost > 0 ? ' — ' + money(u.cost) + ' dipulangkan' : ''}`, 'good'); updateUndoBtn(); closeInfo();
+}
+function updateUndoBtn() { const b = $('bUndo'); const u = G.undo[G.undo.length - 1]; b.classList.toggle('hidden', !u || !G.playing || G.visit); if (u) b.textContent = '↶ Buat asal' + (u.cost > 0 ? ' · ' + money(u.cost) : ''); }
+$('bUndo').onclick = doUndo;
 // Pengesahan: binaan hanya dikenakan kos selepas tekan Sahkan
 function setPending(p) {
   pending = p; const bar = $('confirm');
@@ -198,13 +220,13 @@ function cancelPending() { if (!pending) return; const t = pending.t; setPending
 function confirmPending() {
   const p = pending; if (!p) return;
   if (G.sim.money < p.cost) { SFX.error(); toast('Duit tak cukup', 'bad'); return; }
-  if (p.t === 'bld') { if (G.sim.place(p.key, p.gx, p.gz)) { SFX.build(); } else SFX.error(); setPending(null); G.view.showGhost(null); flushEvents(); return; }
+  if (p.t === 'bld') { const sz = BLD[p.key].size, fl = []; for (let dz = 0; dz < sz; dz++) for (let dx = 0; dx < sz; dx++) fl.push((p.gz + dz) * N + p.gx + dx); const sn = snap(fl); if (G.sim.place(p.key, p.gx, p.gz)) { pushUndo(sn, 'bld'); SFX.build(); } else SFX.error(); setPending(null); G.view.showGhost(null); flushEvents(); return; }
   setPending(null); applyList(p.list);
 }
 function holdDrag() {
   if (!drag || !drag.list || !drag.list.length) { drag = null; return; }
   if (!drag.n) { drag = null; G.view.showTiles([], '#fff'); SFX.error(); return; } // tiada apa nak dibina
-  setPending({ t: tool.t, list: drag.list, cost: drag.cost, label: `${tool.t === 'road' ? 'Jalan' : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${drag.n} petak` }); drag = null;
+  setPending({ t: tool.t, list: drag.list, cost: drag.cost, label: `${tool.t === 'road' ? 'Jalan T' + tool.rl : tool.t === 'bull' ? 'Roboh' : tool.zone ? 'Zon ' + ZNAME[tool.zone] : 'Nyahzon'}: ${drag.n} petak` }); drag = null;
 }
 $('cOk').onclick = confirmPending; $('cNo').onclick = cancelPending;
 function ghostAt(t) { if (!t) { G.view.showGhost(null); return; } const s = BLD[tool.key].size, x = t.x - (s > 1 ? 0 : 0), z = t.z; tool.gx = x; tool.gz = z; G.view.showGhost(tool.key, x, z, !G.sim.canPlace(tool.key, x, z)); }
@@ -214,6 +236,7 @@ canvas.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(
 canvas.addEventListener('pointerdown', (e) => {
   if (!G.playing) return; initAudio(); canvas.setPointerCapture(e.pointerId);
   if (e.isPrimary) { ptrs.clear(); gest = null; } // buang penunjuk basi
+  if (openCat && e.isPrimary) { openCat = null; renderSub(); markCats(); } // sentuh peta = tutup sub-menu
   ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button, t: performance.now() });
   if (ptrs.size === 2) { drag = null; G.view.showTiles([], '#fff'); const [p, q] = [...ptrs.values()]; gest = { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), m: groundAt((p.x + q.x) / 2, (p.y + q.y) / 2) }; return; }
   if (ptrs.size > 2) return;
@@ -227,7 +250,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (!p) { if (G.playing && tool.t === 'bld' && e.pointerType === 'mouse' && !pending) ghostAt(tileAt(e.clientX, e.clientY)); return; }
   const px = p.x, py = p.y; p.x = e.clientX; p.y = e.clientY;
   if (ptrs.size === 2 && gest) { const [a, b] = [...ptrs.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
-    cam.tdist *= gest.d / Math.max(d, 1); cam.tyaw -= (ang - gest.a); gest.d = d; gest.a = ang; cam.dist = cam.tdist; cam.yaw = cam.tyaw; placeCamera(1);
+    cam.tdist *= gest.d / Math.max(d, 1); cam.tyaw += (ang - gest.a) * (ST.invertRot ? -1 : 1); gest.d = d; gest.a = ang; cam.dist = cam.tdist; cam.yaw = cam.tyaw; placeCamera(1);
     const m = groundAt((a.x + b.x) / 2, (a.y + b.y) / 2); if (m && gest.m) { cam.tx += gest.m.x - m.x; cam.tz += gest.m.z - m.z; cam.x = cam.tx; cam.z = cam.tz; placeCamera(1); }
     gest.m = groundAt((a.x + b.x) / 2, (a.y + b.y) / 2); clampCam(); return; }
   if (p.b === 2) { cam.tyaw -= (e.clientX - px) * 0.008; cam.tpitch += (e.clientY - py) * 0.005; clampCam(); return; }
@@ -253,6 +276,7 @@ addEventListener('keydown', (e) => {
   if (waitKey) { e.preventDefault(); const [a, slot] = waitKey; ST.keys[a] = [...ST.keys[a]]; ST.keys[a][slot] = e.code === 'Escape' ? '' : e.code; saveSet(ST); waitKey = null; openSettings('keys'); return; }
   if (!G.playing || $('panel').classList.contains('show')) { if (e.code === 'Escape' && $('panel').classList.contains('show')) closePanel(); return; }
   if (pending && (e.code === 'Enter' || e.code === 'NumpadEnter')) { e.preventDefault(); confirmPending(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); doUndo(); return; }
   const a = keyAction(e.code); if (!a) return; e.preventDefault();
   if (a === 'pause') setSpeed(G.speed ? 0 : (G.lastSpeed || 1)); else if (a === 'speed') setSpeed(G.speed >= 4 ? 1 : G.speed ? G.speed * 2 : 1);
   else if (a === 'bull') pickCat('bull'); else if (a === 'road') pickCat('road'); else if (a === 'esc') { setTool(null); openCat = null; renderSub(); closeInfo(); }
@@ -268,6 +292,7 @@ function meter(v, good) { const c = good ? (v > 0.6 ? '#43c45a' : v > 0.3 ? '#f2
 function showInfo(i) {
   const s = G.sim; infoI = i; let a = i; if (s.kind[i] === K.BLD) a = s.own[i];
   const k = s.kind[a], conn = s.connT && s.connT[a] >= 0; let h = '', acts = '';
+  const ubtn = (q) => { const u = s.upgradeInfo(q); return u ? (u.max ? '<button disabled>Tahap maksimum</button>' : `<button data-act="upg">Naik taraf ke T${u.lv + 1} · ${money(u.cost)}</button>`) : ''; };
   const chips = (k === K.ZONE || k === K.BLD) ? `<div class="chips"><span class="chip ${conn ? '' : 'no'}">Jalan ${conn ? 'ada' : 'tiada'}</span><span class="chip ${s.pow[a] ? '' : 'no'}">Letrik ${s.pow[a] ? 'ada' : 'tiada'}</span><span class="chip ${s.wat[a] ? '' : 'no'}">Air ${s.wat[a] ? 'ada' : 'tiada'}</span>${s.flood[a] > 0 ? '<span class="chip no">Banjir</span>' : ''}</div>` : '';
   const env = `<div class="kv"><span>Nilai tanah</span><b>${pct(s.lv[a])}</b></div>${meter(s.lv[a], true)}<div class="kv" style="margin-top:6px"><span>Pencemaran</span><b>${pct(s.poll[a])}</b></div>${meter(s.poll[a])}<div class="kv" style="margin-top:6px"><span>Jenayah</span><b>${pct(s.crime[a])}</b></div>${meter(s.crime[a])}
     <div class="kv" style="margin-top:8px"><span>Polis</span><b>${pct(s.cov.police[a])}</b><span>Bomba</span><b>${pct(s.cov.fire[a])}</b><span>Kesihatan</span><b>${pct(s.cov.health[a])}</b><span>Pendidikan</span><b>${pct(s.cov.edu[a])}</b></div>`;
@@ -275,9 +300,9 @@ function showInfo(i) {
     h = `<h4>${l ? ['', 'Rumah', 'Kedai', 'Kilang'][z] + ' tahap ' + l : 'Zon ' + ZNAME[z] + ' kosong'}</h4><div class="sub2">${l ? (z === 1 ? CAP[1][l] + ' penduduk' : CAP[z][l] + ' pekerjaan') : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : 'Menunggu permintaan untuk dibina'}</div>${chips}${env}`;
     acts = `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.BLD) { const key = BKEYS[s.bld[a] - 1], b = BLD[key];
-    h = `<h4>${b.n}</h4><div class="sub2">${b.d}</div>${chips}<div class="kv"><span>Penyelenggaraan</span><b>${money(b.up)}/bln</b>${b.pw ? `<span>Bekalan letrik</span><b>${fmt(b.pw * (key === 'wind' ? s.windBonus(a) : 1))}</b>` : ''}${b.wt ? `<span>Bekalan air</span><b>${fmt(b.wt)}</b>` : ''}${b.r ? `<span>Jejari liputan</span><b>${b.r} petak</b>` : ''}${b.jobs ? `<span>Pekerjaan</span><b>${b.jobs}</b>` : ''}</div>`;
-    acts = `<button class="danger" data-act="bull">Roboh</button>`; }
-  else if (k === K.ROAD) { h = `<h4>${s.terr[a] === T.WATER ? 'Jambatan' : 'Jalan'}</h4><div class="sub2">Kesesakan: ${pct(s.traf[a] * 1.6)}</div>${meter(s.traf[a] * 1.6)}`; acts = `<button class="danger" data-act="bull">Roboh</button>`; }
+    h = `<h4>${b.n}${canUpgrade(b) ? ' · Tahap ' + (s.blvl[a] || 1) : ''}</h4><div class="sub2">${b.d}</div>${chips}<div class="kv"><span>Penyelenggaraan</span><b>${money(b.up)}/bln</b>${b.pw ? `<span>Bekalan letrik</span><b>${fmt(b.pw * (key === 'wind' ? s.windBonus(a) : 1))}</b>` : ''}${b.wt ? `<span>Bekalan air</span><b>${fmt(b.wt)}</b>` : ''}${b.r ? `<span>Jejari liputan</span><b>${b.r} petak</b>` : ''}${b.jobs ? `<span>Pekerjaan</span><b>${b.jobs}</b>` : ''}</div>`;
+    acts = ubtn(a) + `<button class="danger" data-act="bull">Roboh</button>`; }
+  else if (k === K.ROAD) { const rl = s.rlvl[a] || 1; h = `<h4>${s.terr[a] === T.WATER ? 'Jambatan' : RLV[rl].n} · T${rl}</h4><div class="sub2">Kesesakan: ${pct(s.traf[a] * 1.6 / RLV[rl].cap)}</div>${meter(s.traf[a] * 1.6 / RLV[rl].cap)}`; acts = (rl < 3 ? `<button data-act="rup">Naik taraf T${rl + 1} · ${money((s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl + 1] - (s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl])}</button>` : '') + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.RUBBLE) h = `<h4>Runtuhan</h4><div class="sub2">Bangunan terbakar. Akan dibersihkan sendiri.</div>`;
   else { h = `<h4>${['Tanah lapang', 'Air', 'Bukit', 'Pantai pasir'][s.terr[a]]}</h4><div class="sub2">${s.tree[a] ? 'Ada pokok (dibersihkan bila dibina, $' + COST.tree + ').' : s.buildable(a) ? 'Boleh dibina.' : s.terr[a] === T.WATER ? 'Hanya jambatan boleh dibina.' : 'Tidak boleh dibina.'}</div>${s.buildable(a) ? env : ''}`; }
   if (s.fire[a] > 0) { h = `<div class="chips"><span class="chip no">SEDANG TERBAKAR</span></div>` + h; acts = `<button class="fire" data-act="fire">Padam api ($300)</button>` + acts; }
@@ -287,8 +312,29 @@ function showInfo(i) {
   else G.view.showTiles([a], '#ffffff');
 }
 $('info').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b || performance.now() - (G.infoAt || 0) < 300) return; const s = G.sim, act = b.dataset.act; SFX.click();
-  if (act === 'x') return closeInfo(); if (act === 'bull') { if (s.bulldoze(infoI)) SFX.bull(); flushEvents(); closeInfo(); } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
+  if (act === 'x') return closeInfo(); if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
 function closeInfo() { infoI = -1; $('info').classList.add('hidden'); if (G.view && !drag) G.view.showTiles([], '#fff'); }
+
+// ---------- Penasihat, dasar & pengkhususan ----------
+function openCity(tab = 'tip') {
+  pauseFor(); const s = G.sim; let body = '';
+  if (tab === 'tip') body = advise(s, counts()).map((t) => `<div class="tip ${t.lv}"><div><b>${t.t}</b><span>${t.h}</span></div></div>`).join('');
+  if (tab === 'dasar') body = `<p>Dasar menambah kos bulanan tetapi memberi kesan. Hidupkan yang berbaloi.</p>` + Object.entries(POLICIES).map(([k, p]) => `<div class="pol"><div class="grow"><b>${p.n}</b><small>${p.d} · ${money(p.up)}/bln</small></div><button data-pol="${k}" class="${s.policies[k] ? 'on' : ''}">${s.policies[k] ? 'ON' : 'OFF'}</button></div>`).join('')
+    + `<h3>Mod Sandbox</h3><div class="pol"><div class="grow"><b>Duit tak terhad</b><small>Sesuai untuk mencuba. Pencapaian misi kewangan tidak bermakna.</small></div><button data-sand="1" class="${s.sandbox ? 'on' : ''}">${s.sandbox ? 'ON' : 'OFF'}</button></div>`;
+  if (tab === 'spec') body = `<p>Pilih satu pengkhususan bagi bandar anda (tidak boleh ditukar selepas dipilih).</p>` + Object.entries(SPECS).map(([k, p]) => { const need = k === 'tech' ? 5000 : 2000, lock = s.pop < need;
+    return `<div class="pol"><div class="grow"><b>${p.n}${s.spec === k ? ' ✓' : ''}</b><small>${p.d} · ${money(p.cost)}${lock ? ' · dibuka ' + fmt(need) + ' penduduk' : ''}</small></div><button data-spec="${k}" ${s.spec || lock ? 'disabled' : ''}>${s.spec === k ? 'Dipilih' : 'Pilih'}</button></div>`; }).join('');
+  openPanel(`<h2>Bandar</h2><div class="tabs">${[['tip', 'Penasihat'], ['dasar', 'Dasar'], ['spec', 'Pengkhususan']].map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}<div class="row end"><button class="primary" data-close>Tutup</button></div>`);
+  $('panelBody').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) { SFX.tab(); openCity(t.dataset.tab); return; }
+    const pl = e.target.closest('[data-pol]'); if (pl) { SFX.click(); s.setPolicy(pl.dataset.pol, !s.policies[pl.dataset.pol]); s.covDirty = true; openCity('dasar'); return; }
+    const sd = e.target.closest('[data-sand]'); if (sd) { SFX.click(); s.sandbox = !s.sandbox; if (!s.sandbox && s.money > 5e8) s.money = 50000; openCity('dasar'); return; }
+    const sp = e.target.closest('[data-spec]'); if (sp && !sp.disabled) { if (s.setSpec(sp.dataset.spec)) { SFX.mission(); toast(SPECS[sp.dataset.spec].n + ' dipilih!', 'good'); } else SFX.error(); flushEvents(); openCity('spec'); } };
+}
+
+// ---------- Mod foto ----------
+function startPhoto() { G.photo = { spin: true }; document.body.classList.add('photo'); $('photoBar').classList.remove('hidden'); closeInfo(); setTool(null); toast('Mod foto: seret untuk gerak, cubit untuk zum', 'good'); }
+function endPhoto() { G.photo = null; document.body.classList.remove('photo'); $('photoBar').classList.add('hidden'); }
+$('photoBar').onclick = (e) => { const b = e.target.closest('[data-ph]'); if (!b || !G.photo) return; SFX.click(); const k = b.dataset.ph;
+  if (k === 'x') endPhoto(); else if (k === 'spin') G.photo.spin = !G.photo.spin; else if (k === 'snap') G.snap = true; else G.tod = { t1: 0.31, t2: 0.5, t3: 0.72, t4: 0.94 }[k]; };
 
 // ---------- Panel ----------
 function openPanel(html, cls = '') { $('panelBody').className = 'sheet ' + cls; $('panelBody').innerHTML = html; $('panel').classList.add('show'); }
@@ -343,9 +389,9 @@ function openLayers() {
 function setLayer(m) { G.view.setMode(m); $('layerTag').classList.toggle('hidden', !m); if (m) $('layerTag').innerHTML = `<b>${LAYERS.find((l) => l[0] === m)[1]}</b><button id="lx">Tutup</button>`; const lx = $('lx'); if (lx) lx.onclick = () => setLayer(null); }
 function openPause() {
   pauseFor();
-  openPanel(`<h2>Menu</h2><div class="list"><button class="primary" data-p="resume">Sambung main</button><button class="ghost" data-p="save">Simpan sekarang</button><button class="ghost" data-p="settings">Tetapan</button><button class="ghost" data-p="help">Cara bermain</button><button class="ghost" data-p="exit">Simpan & keluar ke menu</button></div>`);
+  openPanel(`<h2>Menu</h2><div class="list"><button class="primary" data-p="resume">Sambung main</button><button class="ghost" data-p="save">Simpan sekarang</button><button class="ghost" data-p="cities">Bandar saya & kawan</button><button class="ghost" data-p="settings">Tetapan</button><button class="ghost" data-p="help">Cara bermain</button><button class="ghost" data-p="exit">Simpan & keluar ke menu</button></div>`);
   $('panelBody').onclick = (e) => { const b = e.target.closest('[data-p]'); if (!b) return; SFX.click(); const p = b.dataset.p;
-    if (p === 'resume') closePanel(); if (p === 'save') { doSave(); toast('Bandar disimpan', 'good'); } if (p === 'settings') openSettings(); if (p === 'help') openHelp(); if (p === 'exit') { doSave(); closePanel(); goMenu(); } };
+    if (p === 'resume') closePanel(); if (p === 'save') { doSave(); toast('Bandar disimpan', 'good'); } if (p === 'settings') openSettings(); if (p === 'cities') openCities(); if (p === 'help') openHelp(); if (p === 'exit') { doSave(); closePanel(); goMenu(); } };
 }
 function openHelp() {
   openPanel(`<h2>Cara bermain</h2>
@@ -363,6 +409,7 @@ function openSettings(tab = 'umum') {
   if (tab === 'umum') body = `<div class="set"><span>Muzik</span>${seg('music', ST.music, [[true, 'ON'], [false, 'OFF']])}</div><div class="slider"><label>Kelantangan muzik</label><input type="range" min="0" max="1" step="0.05" value="${ST.musicVol}" data-vol="musicVol"><output>${Math.round(ST.musicVol * 100)}</output></div>
     <div class="set"><span>Bunyi & ambien</span>${seg('sound', ST.sound, [[true, 'ON'], [false, 'OFF']])}</div><div class="slider"><label>Kelantangan bunyi</label><input type="range" min="0" max="1" step="0.05" value="${ST.sfxVol}" data-vol="sfxVol"><output>${Math.round(ST.sfxVol * 100)}</output></div>
     <div class="set"><span>Grafik</span>${seg('quality', ST.quality, [['auto', 'Auto'], ['high', 'Tinggi'], ['low', 'Rendah']])}</div>
+    <div class="set"><span>Songsangkan putaran 2 jari</span>${seg('invertRot', ST.invertRot, [[false, 'Biasa'], [true, 'Songsang']])}</div>
     <div class="set"><span>Butang kawalan skrin</span>${seg('touchCtl', ST.touchCtl, [['auto', 'Auto'], ['on', 'ON'], ['off', 'OFF']])}</div>
     <div class="set"><span>Siang & malam</span>${seg('dayNight', ST.dayNight, [['auto', 'Kitaran'], ['day', 'Siang'], ['night', 'Malam']])}</div>
     <div class="set"><span>Bencana (api, banjir)</span>${seg('disasters', ST.disasters, [[true, 'ON'], [false, 'OFF']])}</div>
@@ -401,20 +448,66 @@ function openInstall() {
     <p>Selepas dipasang, game dibuka skrin penuh tanpa bar pelayar dan boleh dimain offline. Progres disimpan dalam phone anda.</p><div class="row end"><button class="primary" data-close>OK</button></div>`);
 }
 
+// ---------- Slot bandar, kongsi & kawan ----------
+const fmtDate = (t) => new Date(t).toLocaleString('ms-MY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function currentData() { const d = G.sim.serialize(); d.popSave = G.sim.pop; d.cam = { x: cam.tx, z: cam.tz, d: cam.tdist, y: cam.tyaw, p: cam.tpitch }; d.tod = G.tod; return d; }
+function openCities(msg = '') {
+  const slots = listSlots(), fr = listFriends(); const inGame = G.playing && !G.visit;
+  openPanel(`<h2>Bandar saya</h2>${msg ? `<p>${msg}</p>` : ''}${inGame ? `<div class="slot"><b>Sedang dimain: ${esc(G.slot.name)}</b><div class="btns"><button data-do="shareNow">Kongsi bandar ini</button><button data-do="saveNow">Simpan sekarang</button></div></div>` : ''}
+    ${slots.length ? slots.map((x) => { const m = MAPS.find((q) => q.id === x.mapId); return `<div class="slot"><b>${esc(x.name)}</b><small>${m ? m.n : x.mapId} · ${fmt(x.pop)} penduduk · Tahun ${1 + Math.floor(x.month / 12)}${x.sandbox ? ' · Sandbox' : ''} · ${fmtDate(x.savedAt)}</small><div class="btns"><button class="primary" data-slot="${x.id}" data-do="play">Main</button><button data-slot="${x.id}" data-do="share">Kongsi</button><button data-slot="${x.id}" data-do="rename">Nama</button><button data-slot="${x.id}" data-do="del">Padam</button></div></div>`; }).join('') : '<p>Belum ada bandar disimpan. Tekan "Bandar baru" untuk mula. Setiap bandar mendapat slot sendiri, jadi anda boleh ada banyak bandar pada peta yang sama.</p>'}
+    <h3>Kawan</h3><p style="font-size:12.5px">Kongsi bandar sebagai kod (WhatsApp/Telegram) atau fail. Kawan tampal kod di sini untuk <b>melawat</b> bandar anda (lihat sahaja, tidak boleh ubah). Ini syot kilat — bukan dalam talian masa nyata.</p>
+    ${fr.map((f) => `<div class="slot"><b>${esc(f.name)}</b><div class="btns"><button class="primary" data-f="${esc(f.name)}" data-do="visit">Lawat</button><button data-f="${esc(f.name)}" data-do="funf">Buang</button></div></div>`).join('')}
+    <input type="text" id="fName" placeholder="Nama kawan" maxlength="20"><textarea class="code" id="fCode" placeholder="Tampal kod bandar kawan (bermula BS1.…)"></textarea>
+    <div class="row end"><button data-do="import">Import fail</button><button data-do="addF">Tambah kawan</button><button data-do="visitCode">Lawat terus</button><button class="primary" data-close>Tutup</button></div>`);
+  $('panelBody').onclick = async (e) => { const b = e.target.closest('[data-do]'); if (!b) return; SFX.click(); const d = b.dataset.do, id = b.dataset.slot;
+    try {
+      if (d === 'play') { const sv = loadSlot(id), m = sv && MAPS.find((q) => q.id === (sv.mapId || sv.map)); if (m) startGame(m, sv, { id, name: sv.name }); }
+      else if (d === 'del') { if (confirm('Padam bandar ini? Tidak boleh dipulihkan.')) { delSlot(id); if (ST.lastSlot === id) { ST.lastSlot = null; saveSet(ST); } refreshMenu(); openCities('Dipadam.'); } }
+      else if (d === 'rename') { const n = prompt('Nama baharu bandar:', loadSlot(id).name); if (n && n.trim()) { renameSlot(id, n.trim().slice(0, 24)); if (G.slot && G.slot.id === id) G.slot.name = n.trim().slice(0, 24); refreshMenu(); openCities(); } }
+      else if (d === 'share') shareCity(loadSlot(id), loadSlot(id).name);
+      else if (d === 'shareNow') shareCity(currentData(), G.slot.name);
+      else if (d === 'saveNow') { doSave(); openCities('Disimpan.'); }
+      else if (d === 'addF') { const n = $('fName').value.trim(), c = $('fCode').value.trim(); if (!n || !c) { toast('Isi nama dan kod', 'bad'); return; } const dd = await decodeCity(c); addFriend(n, c); openCities(`Kawan "${esc(n)}" ditambah (${esc(dd.name || 'bandar')}).`); }
+      else if (d === 'visit') { const f = listFriends().find((x) => x.name === b.dataset.f); if (f) startVisit(await decodeCity(f.code), f.name); }
+      else if (d === 'funf') { delFriend(b.dataset.f); openCities(); }
+      else if (d === 'visitCode') { const c = $('fCode').value.trim(); if (!c) { toast('Tampal kod dahulu', 'bad'); return; } startVisit(await decodeCity(c), $('fName').value.trim() || 'Kawan'); }
+      else if (d === 'import') $('impFile').click();
+    } catch (err) { SFX.error(); toast(err.message || 'Kod tidak sah', 'bad'); }
+  };
+}
+$('impFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const t = await f.text(); const d = await decodeCity(t); startVisit(d, d.owner || f.name.replace(/\.\w+$/, '')); } catch (err) { toast(err.message || 'Fail tidak sah', 'bad'); } };
+async function shareCity(d, name) {
+  const code = await encodeCity(d, ST.friendName || name); const text = `Lawat bandar "${name}" saya di Bandar Sim 3D! Tampal kod ini di Bandar saya → Kawan → Lawat terus:\n${code}`;
+  openPanel(`<h2>Kongsi "${esc(name)}"</h2><p>Hantar kod ini kepada kawan (${fmt(code.length)} aksara). Mereka tampal di <b>Bandar saya → Kawan</b>.</p><textarea class="code" id="shareCode" readonly>${code}</textarea>
+    <div class="row end"><button id="shCopy">Salin kod</button>${navigator.share ? '<button id="shSend">Hantar…</button>' : ''}<button id="shFile">Muat turun fail</button><button class="primary" data-close>Tutup</button></div>`);
+  $('shCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Kod disalin', 'good'); } catch (e) { $('shareCode').select(); document.execCommand('copy'); toast('Kod disalin', 'good'); } };
+  if ($('shSend')) $('shSend').onclick = () => navigator.share({ title: 'Bandar Sim 3D', text }).catch(() => { });
+  $('shFile').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = name.replace(/[^\w -]/g, '') + '.bandar'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+}
+function startVisit(d, who) {
+  const m = MAPS.find((q) => q.id === d.map); if (!m) throw new Error('Peta tidak dikenali');
+  closePanel(); show(null); G.visitData = d; startGame(m, d, { id: null, name: who }, { visit: true }); $('vName').textContent = `Melawat: ${who}`;
+}
+$('vBack').onclick = () => { SFX.click(); goMenu(); };
+$('vCopy').onclick = () => { SFX.click(); const d = G.visitData; if (!d) return; const m = MAPS.find((q) => q.id === d.map); const id = newSlotId(); const c = Object.assign({}, d); delete c.owner; saveSlot(id, ($('vName').textContent.replace('Melawat: ', '') + ' (salinan)').slice(0, 24), c); toast('Salinan disimpan di Bandar saya', 'good'); };
+$('bCities').onclick = () => { initAudio(); SFX.click(); openCities(); };
+
 // ---------- Skrin ----------
 function show(id) { for (const s of ['menu', 'newgame']) $(s).classList.toggle('show', s === id); }
 let pickMap = 0;
 function openNew() {
   show('newgame');
-  $('maps').innerHTML = MAPS.map((m, k) => { const sv = loadCity(m.id); return `<button class="map ${k === pickMap ? 'on' : ''}" data-m="${k}"><canvas width="${E}" height="${E}" id="mp${k}"></canvas><b>${m.n}</b><span>${m.d}</span>${sv ? `<em>Ada simpanan: ${fmt(sv.popSave || 0)} penduduk — mula baru akan memadamnya</em>` : ''}</button>`; }).join('');
+  $('maps').innerHTML = MAPS.map((m, k) => { const n = listSlots().filter((x) => x.mapId === m.id).length; return `<button class="map ${k === pickMap ? 'on' : ''}" data-m="${k}"><canvas width="${E}" height="${E}" id="mp${k}"></canvas><b>${m.n}</b><span>${m.d}</span>${n ? `<em>${n} bandar disimpan pada peta ini</em>` : ''}</button>`; }).join('');
   MAPS.forEach((m, k) => { const g = generateMap(m), x = $('mp' + k).getContext('2d'), img = x.createImageData(E, E); const col = [[106, 168, 79], [30, 120, 160], [120, 112, 90], [232, 213, 158]];
     for (let i = 0; i < E * E; i++) { const ex = i % E, ez = (i / E) | 0, inG = ex >= B && ez >= B && ex < B + N && ez < B + N; let c = col[g.terr[i]]; if (g.tree[i] && g.terr[i] !== 1) c = [70, 130, 60]; const f = inG ? 1 : 0.6; img.data.set([c[0] * f, c[1] * f, c[2] * f, 255], i * 4); }
     x.putImageData(img, 0, 0); x.strokeStyle = '#fff'; x.lineWidth = 1; x.strokeRect(B + 0.5, B + 0.5, N - 1, N - 1); });
   $('maps').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; SFX.click(); pickMap = +b.dataset.m; for (const c of $('maps').children) c.classList.toggle('on', +c.dataset.m === pickMap); };
 }
 $('bNew').onclick = () => { initAudio(); SFX.click(); openNew(); };
-$('bStart').onclick = () => { SFX.click(); const m = MAPS[pickMap]; delCity(m.id); startGame(m, null); };
-$('bContinue').onclick = () => { initAudio(); SFX.click(); const m = MAPS.find((x) => x.id === ST.lastMap); const sv = m && loadCity(m.id); if (sv) startGame(m, sv); };
+$('bStart').onclick = () => { SFX.click(); const m = MAPS[pickMap]; const nm = ($('nName').value.trim() || 'Bandar ' + m.n).slice(0, 24); startGame(m, null, { id: newSlotId(), name: nm }, { sandbox: $('nSand').checked }); };
+$('bContinue').onclick = () => { initAudio(); SFX.click(); const id = lastSlotId(), sv = id && loadSlot(id), m = sv && MAPS.find((x) => x.id === (sv.mapId || sv.map)); if (sv && m) startGame(m, sv, { id, name: sv.name }); };
+const lastSlotId = () => { const l = listSlots(); return l.find((x) => x.id === ST.lastSlot) ? ST.lastSlot : l[0] && l[0].id; };
 $('bSettings').onclick = () => { initAudio(); SFX.click(); openSettings(); };
 $('bInstall').onclick = () => { SFX.click(); openInstall(); };
 $('qMusic').onchange = (e) => { initAudio(); ST.music = e.target.checked; saveSet(ST); applySettings(); };
@@ -424,19 +517,22 @@ $('bBudget').onclick = () => { SFX.click(); openBudget(); }; $('bLayers').onclic
 document.querySelectorAll('.speed button').forEach((b) => (b.onclick = () => { SFX.click(); setSpeed(+b.dataset.sp); }));
 function setSpeed(v) { if (v) G.lastSpeed = v; G.speed = v; document.querySelectorAll('.speed button').forEach((b) => b.classList.toggle('on', +b.dataset.sp === v)); }
 
-function startGame(map, save) {
-  show(null); closePanel(); loadWorld(map, save, false); G.playing = true; ST.lastMap = map.id; saveSet(ST);
+function startGame(map, save, slot = {}, opts = {}) {
+  show(null); closePanel(); endPhoto(); loadWorld(map, save, false); G.playing = true; G.visit = !!opts.visit; G.undo = []; G.slot = { id: slot.id || (G.visit ? null : newSlotId()), name: slot.name || 'Bandar ' + map.n };
+  document.body.classList.toggle('visiting', G.visit); $('visitBar').classList.toggle('hidden', !G.visit);
+  if (!G.visit) { ST.lastMap = map.id; ST.lastSlot = G.slot.id; saveSet(ST); }
+  if (!save && opts.sandbox) { G.sim.sandbox = true; G.sim.money = 999999999; }
   $('hud').classList.remove('hidden'); setTool(null); openCat = null; renderSub(); setLayer(null); closeInfo(); setSpeed(1);
   cam.tx = cam.tz = 0; cam.tdist = 30; cam.tpitch = 0.9; cam.tyaw = 0.75; if (!save) { const c = N / 2; let best = null;
     for (let r = 0; r < 20 && !best; r++) for (let z = c - r; z <= c + r && !best; z++) for (let x = c - r; x <= c + r; x++) if (G.sim.buildable(z * N + x)) { best = [x, z]; break; } if (best) { cam.tx = best[0] - N / 2; cam.tz = best[1] - N / 2; } }
   if (!save) setTimeout(() => toast('Selamat datang, Datuk Bandar! Mula dengan membina jalan.', 'good'), 400);
   if (save && save.cam) { cam.tx = save.cam.x; cam.tz = save.cam.z; cam.tdist = save.cam.d; cam.tyaw = save.cam.y; cam.tpitch = save.cam.p; }
   G.tod = save && save.tod !== undefined ? save.tod : 0.31;
-  G.saveT = 0; updateHUD(); checkGoals();
+  G.saveT = 0; updateHUD(); checkGoals(); updateUndoBtn(); if (!save && G.slot.id) doSave();
 }
-function goMenu() { G.playing = false; $('hud').classList.add('hidden'); closeInfo(); loadWorld(MAPS[0], null, true); show('menu'); refreshMenu(); }
-function refreshMenu() { const m = MAPS.find((x) => x.id === ST.lastMap); $('bContinue').classList.toggle('hidden', !(m && loadCity(m.id))); if (m && loadCity(m.id)) $('bContinue').textContent = `Sambung: ${m.n}`; }
-function doSave() { if (!G.playing || !G.sim) return; const d = G.sim.serialize(); d.popSave = G.sim.pop; d.cam = { x: cam.tx, z: cam.tz, d: cam.tdist, y: cam.tyaw, p: cam.tpitch }; d.tod = G.tod; if (!saveCity(G.map.id, d)) toast('Simpanan gagal (storan penuh?)', 'bad'); }
+function goMenu() { if (G.playing && !G.visit) doSave(); G.playing = false; G.visit = false; document.body.classList.remove('visiting'); $('visitBar').classList.add('hidden'); endPhoto();  $('hud').classList.add('hidden'); closeInfo(); loadWorld(MAPS[0], null, true); show('menu'); refreshMenu(); }
+function refreshMenu() { const id = lastSlotId(), l = listSlots().find((x) => x.id === id); $('bContinue').classList.toggle('hidden', !l); if (l) $('bContinue').textContent = `Sambung: ${l.name}`; }
+function doSave() { if (!G.playing || !G.sim || G.visit || !G.slot || !G.slot.id) return; if (!saveSlot(G.slot.id, G.slot.name, currentData())) toast('Simpanan gagal (storan penuh?)', 'bad'); }
 addEventListener('visibilitychange', () => { if (document.hidden) doSave(); });
 addEventListener('pagehide', doSave);
 
@@ -481,11 +577,11 @@ function updateHUD() {
   const s = G.sim; if (!s) return;
   let r = RANKS[0]; for (const x of RANKS) if (s.pop >= x.p) r = x;
   $('hRank').textContent = r.n; $('hDate').textContent = `${MONTHS[s.month % 12]} Tahun ${1 + Math.floor(s.month / 12)}`;
-  $('hMoney').textContent = money(s.money); $('hPop').textContent = fmt(s.pop);
+  $('hMoney').textContent = s.sandbox ? '∞ Sandbox' : money(s.money); $('hPop').textContent = fmt(s.pop);
   const net = s.inc.total - s.exp.total; $('hDelta').textContent = s.month ? (net >= 0 ? '+' : '') + fmt(net) : ''; $('hDelta').className = 'delta ' + (net >= 0 ? 'up' : 'dn');
   $('hHappy').style.width = Math.round(s.happy) + '%'; $('hHappy').style.background = s.happy > 65 ? '#43c45a' : s.happy > 40 ? '#f2b134' : '#ff5a4a';
   for (const [id, v] of [['dR', s.demand.r], ['dC', s.demand.c], ['dI', s.demand.i]]) { const el = $(id); el.style.height = Math.abs(v) * 50 + '%'; el.classList.toggle('neg', v < 0); }
-  $('hWx').textContent = ({ clear: 'Cerah', cloudy: 'Mendung', rain: 'Hujan', storm: 'Ribut' }[s.weather]) + ' · ' + clockStr();
+  $('hWx').textContent = ({ clear: 'Cerah', cloudy: 'Mendung', rain: 'Hujan', storm: 'Ribut' }[s.weather]) + ' · ' + clockStr() + ' · ' + ({ tengkujuh: 'Tengkujuh', kemarau: 'Kemarau', biasa: 'Biasa' }[seasonOf(s.month)]);
   G.infoT = (G.infoT || 0) + 1; if (G.infoT % 4 === 0 && infoI >= 0 && !$('info').classList.contains('hidden')) showInfo(infoI);
 }
 function clockStr() { const h = Math.floor(G.tod * 24), m = Math.floor((G.tod * 24 - h) * 60); return `${String(h).padStart(2, '0')}:${String(Math.floor(m / 10) * 10).padStart(2, '0')}`; }
@@ -497,7 +593,7 @@ const tc = new THREE.Color(), th = new THREE.Color(), grey = C('#8d96a0'), greyN
 function applyTime(dt) {
   const s = G.sim; const fixed = G.demo ? null : ST.dayNight;
   if (fixed === 'day') G.tod = lerp(G.tod, 0.42, Math.min(1, dt)); else if (fixed === 'night') G.tod = lerp(G.tod, 0.94, Math.min(1, dt));
-  else G.tod = (G.tod + dt * (G.demo ? 1 / 70 : (G.speed ? 1 / 240 * Math.min(G.speed, 2) : 0))) % 1;
+  else G.tod = (G.tod + dt * (G.demo ? 1 / 70 : (G.speed || G.visit ? 1 / 240 * Math.min(G.speed || 1, 2) : 0))) % 1;
   const a = (G.tod - 0.25) * Math.PI * 2, sy = Math.sin(a), night = clamp((0.12 - sy) / 0.3, 0, 1), dusk = clamp(1 - Math.abs(sy) / 0.35, 0, 1) * (1 - night * 0.6);
   const wxT = s ? { clear: 0, cloudy: 0.4, rain: 0.75, storm: 1 }[s.weather] : 0; G.wx += (wxT - G.wx) * Math.min(1, dt * 0.25);
   const wx = G.wx;
@@ -529,15 +625,17 @@ function frame(now) {
   requestAnimationFrame(frame);
   const raw = Math.max(0, (now - last) / 1000), dt = Math.min(0.1, raw), simDt = Math.min(0.25, raw); last = now;
   const s = G.sim; if (!s) return;
-  if (G.demo) { cam.tyaw += dt * 0.05; }
+  if (G.demo) { cam.tyaw += dt * 0.05; } if (G.photo && G.photo.spin) { cam.tyaw += dt * 0.12; }
   for (const a of held) camAct(a, dt * 8);
   placeCamera(dt);
-  if (G.playing && G.speed) { let rem = simDt * G.speed; while (rem > 0) { const st = Math.min(rem, 0.1); s.step(st); rem -= st; } flushEvents(); }
+  if (G.playing && G.speed && !G.visit) { let rem = simDt * G.speed; while (rem > 0) { const st = Math.min(rem, 0.1); s.step(st); rem -= st; } flushEvents(); }
   const night = applyTime(dt);
   G.view.update(dt, night, now / 1000); G.view.rainTick(dt, G.rainAmt || 0, new THREE.Vector3(cam.x, 0, cam.z));
-  G.traffic.update(dt * (G.playing ? Math.max(G.speed, 0) : 1) || 0, night);
+  G.peds.update(dt * (G.playing ? (G.visit ? 1 : Math.max(G.speed, 0)) : 1), night);
+  G.traffic.update(dt * (G.playing ? (G.visit ? 1 : Math.max(G.speed, 0)) : 1) || 0, night);
   setAmbient(G.playing ? Math.min(1, s.pop / 4000) * (G.speed ? 1 : 0.4) : 0.3, G.rainAmt || 0);
   if (quality === 'high') composer.render(); else renderer.render(scene, camera);
+  if (G.snap) { G.snap = false; canvas.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bandar-sim-' + Date.now() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Gambar disimpan', 'good'); }, 'image/png'); }
   if (G.playing) {
     hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); }
     goalT += dt; if (goalT > 1) { goalT = 0; checkGoals(); }
@@ -556,4 +654,4 @@ loadWorld(MAPS[0], null, true); cam.tdist = cam.dist = 46; cam.tpitch = cam.pitc
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && !inPreview() && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
 // akses ujian
-window.__game = { G, cam, ST, setSpeed, startGame, MAPS, setLayer, setTool, toast, setQuality, openGoals, openBudget, openSettings, openPause, goMenu, doSave, showInfo, K };
+window.__game = { G, cam, ST, openCity, openCities, doUndo, startVisit, startPhoto, endPhoto, advise, shareCity, snap, pushUndo, groundAt, setSpeed, startGame, MAPS, setLayer, setTool, toast, setQuality, openGoals, openBudget, openSettings, openPause, goMenu, doSave, showInfo, K };

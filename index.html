@@ -46,13 +46,14 @@
   <div class="menubtns">
     <button id="bContinue" class="big primary hidden">Sambung bandar</button>
     <button id="bNew" class="big">Bandar baru</button>
+    <button id="bCities" class="big">Bandar saya &amp; kawan</button>
     <button id="bSettings" class="big ghost">Tetapan</button>
     <button id="bInstall" class="big ghost">Pasang di phone</button>
   </div>
   <div class="quick">
     <label class="sw"><input type="checkbox" id="qMusic"><span>Muzik</span></label>
     <label class="sw"><input type="checkbox" id="qSound"><span>Bunyi</span></label>
-    <span class="ver">v1.0</span>
+    <span class="ver">v1.2</span>
   </div>
 </section>
 
@@ -61,6 +62,7 @@
   <div class="sheet wide">
     <h2>Pilih peta</h2>
     <div id="maps" class="maps"></div>
+    <div class="newopts"><input id="nName" maxlength="24" placeholder="Nama bandar" autocomplete="off"><label class="sw"><input type="checkbox" id="nSand"><span>Mod Sandbox (duit tak terhad)</span></label></div>
     <div class="row end"><button class="ghost" data-close>Kembali</button><button id="bStart" class="primary">Mula bina</button></div>
   </div>
 </section>
@@ -96,6 +98,9 @@
     <div class="cats" id="cats"></div>
   </div>
   <div id="info" class="info hidden"></div>
+  <button id="bUndo" class="undo hidden">↶ Buat asal</button>
+  <div id="visitBar" class="visitbar hidden"><span id="vName"></span><button id="vCopy">Simpan salinan</button><button id="vBack" class="primary">Pulang</button></div>
+  <div id="photoBar" class="photobar hidden"><button data-ph="snap" class="primary">📷 Tangkap</button><button data-ph="spin">Putar auto</button><button data-ph="t1">Pagi</button><button data-ph="t2">Tengah hari</button><button data-ph="t3">Petang</button><button data-ph="t4">Malam</button><button data-ph="x">Keluar</button></div>
 </div>
 
 <!-- PANEL UMUM -->
@@ -103,5 +108,6 @@
 <div id="toasts"></div>
 
 <script type="module" src="js/main.js"></script>
+<input type="file" id="impFile" accept=".bandar,.txt,text/plain" hidden>
 </body>
 </html>

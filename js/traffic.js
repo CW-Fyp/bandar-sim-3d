@@ -1,6 +1,6 @@
 // Trafik: kereta, bas & lori bergerak atas jalan (pandu sebelah kiri seperti di Malaysia).
 import * as THREE from 'three';
-import { N } from './data.js';
+import { N, RLV } from './data.js';
 import { K } from './sim.js';
 import { carGeo, carLightGeo } from './models.js';
 import { kit, CARS, CAR_LIST } from './kit.js';
@@ -25,11 +25,15 @@ export class Traffic {
     for (let i = 0; i < N * N; i++) if (s.kind[i] === K.ROAD) { this.roads.push(i); (this.byComp[s.comp[i]] ||= []).push(i); }
     this.cars = this.cars.filter((c) => c.path.every((i) => s.kind[i] === K.ROAD));
   }
-  path(a, b) { // BFS dalam grid jalan
-    const s = this.sim, prev = new Map([[a, -1]]), q = [a];
-    for (let h = 0; h < q.length && q.length < 1500; h++) {
-      const i = q[h]; if (i === b) break; const x = i % N, z = (i / N) | 0;
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; const j = nz * N + nx; if (s.kind[j] === K.ROAD && !prev.has(j)) { prev.set(j, i); q.push(j); } }
+  // Laluan pintar: Dijkstra; kos petak = 1/kelajuan jalan + penalti kesesakan (elak jalan sesak, utamakan jalan besar)
+  path(a, b) {
+    const s = this.sim, cost = new Map([[a, 0]]), prev = new Map([[a, -1]]), heap = [[0, a]], done = new Set(); let it = 0;
+    const push = (e) => { heap.push(e); let k = heap.length - 1; while (k > 0) { const p = (k - 1) >> 1; if (heap[p][0] <= heap[k][0]) break; [heap[p], heap[k]] = [heap[k], heap[p]]; k = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let k = 0; for (;;) { let l = 2 * k + 1, r = l + 1, m = k; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return top; };
+    while (heap.length && it++ < 2500) {
+      const [c, i] = pop(); if (done.has(i)) continue; done.add(i); if (i === b) break; const x = i % N, z = (i / N) | 0;
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; const j = nz * N + nx; if (s.kind[j] !== K.ROAD || done.has(j)) continue;
+        const rl = RLV[s.rlvl[j] || 1], nc = c + 1 / rl.sp + (s.traf[j] * 2.5 + (this.density[j] || 0) * 0.35) / rl.cap; if (nc < (cost.get(j) ?? 1e9)) { cost.set(j, nc); prev.set(j, i); push([nc, j]); } }
     }
     if (!prev.has(b)) return null; const p = []; for (let i = b; i !== -1; i = prev.get(i)) p.push(i); return p.reverse();
   }
@@ -66,8 +70,8 @@ export class Traffic {
     const counts = this.meshes.map(() => 0); let li = 0;
     for (let n = this.cars.length - 1; n >= 0; n--) {
       const c = this.cars[n];
-      const ti = c.path[Math.min(c.path.length - 1, c.k)]; const cong = Math.min(1, (this.density[ti] || 0) / 4);
-      let move = c.sp * dt * (1 - cong * 0.6);
+      const ti = c.path[Math.min(c.path.length - 1, c.k)]; const rl = RLV[s.rlvl[ti] || 1]; const cong = Math.min(1, (this.density[ti] || 0) / (4 * rl.cap));
+      let move = c.sp * rl.sp * dt * (1 - cong * 0.6);
       while (move > 0 && c.k < c.pts.length - 1) {
         const a = c.pts[c.k], b = c.pts[c.k + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 0.001, rem = (1 - c.t) * L;
         if (move < rem) { c.t += move / L; move = 0; } else { move -= rem; c.k++; c.t = 0; }

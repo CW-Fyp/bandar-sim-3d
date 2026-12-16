@@ -1,4 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
+> Versi semasa: **v1.2** (lihat bahagian v1.2 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -63,3 +64,13 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - Tiada lebuh raya/jalan besar, pengangkutan awam (bas/MRT), atau zon ketumpatan berbeza.
 - Bangunan zon semuanya 1×1 (tiada bangunan 2×2 bergabung).
 - GitHub Pages perlu dihidupkan oleh pengguna (Settings → Pages → Deploy from branch `main` / root). URL dijangka https://cw-fyp.github.io/bandar-sim-3d/.
+
+
+## v1.2 (2026-12-17) — ringkasan perubahan
+**Peraturan gaya SimCity:** semua zon & bangunan khas MESTI bersebelahan jalan (kecuali taman/taman besar/plaza). Jalan membawa letrik & air. Jalan ada **tahap 1–3** (Jalan Biasa / Jalan Raya / Lebuh Raya Bandar: kapasiti 1/1.8/3, laju 1/1.25/1.5, tahap 3 ada median hijau + lampu dua sisi); jalan boleh dinaik taraf (bayar beza kos). Bangunan perkhidmatan/janakuasa/pam/sampah boleh **naik taraf T1–T3** (kos 0.7×kos×tahap; bekalan & liputan bertambah).
+**Fungsi baru:** Buat asal (Undo, bayar balik tepat; Ctrl+Z), Roboh perlu Sahkan, Penasihat (tip bila buntu — js/advisor.js), 8 Dasar, 4 Pengkhususan bandar, musim (tengkujuh bulan 10–1 = hujan/banjir lebih; kemarau 5–7 = api lebih), sampah (tapak pelupusan, kitar semula), perhentian bas, mod Sandbox (duit tak terhingga), mod foto (tangkap PNG, putar auto, masa hari), pejalan kaki (js/peds.js, instanced), trafik pintar (Dijkstra ikut kesesakan & tahap jalan), 8 peta (tambah kepulauan, delta, dataran, semenanjung, tanah-tinggi).
+**Simpanan & kawan:** pelbagai slot (`bandarSim.slot.*`, migrasi simpanan lama), kongsi bandar melalui kod `BS1.<gzip base64url>` / fail `.bandar`, **lawat bandar kawan (baca sahaja, snapshot)**, senarai kawan (`bandarSim.friends`). TIADA pelayan → bukan dalam talian masa nyata; untuk itu perlu backend (cth PHP+MySQL di cPanel).
+**Kawalan phone:** putaran 2 jari dibetulkan (`tyaw += Δang`), pilihan Tetapan "Songsangkan putaran 2 jari". Butang Undo diletak di kiri bawah (dulu di tengah menutup kawasan seret di landskap).
+**Keputusan:** N kekal 64 (peta lebih besar perlu refaktor data.js/world/sim); `models/pack.json` tidak berubah; cache SW `bandar-sim-v3`.
+**Ujian (v1.2):** t1–t11 + t4 (potret & landskap) + t3 (3 saiz) semua lulus, tiada ralat konsol. Pembetulan: submenu jalan menutup kanvas; tag alat terlalu panjang; slot tiada id; butang Undo menutup seret di landskap.
+**Isu tertunggak v1.2:** FPS phone sebenar belum diuji; bas tidak bergerak (hanya liputan perhentian); tiada bulatan/jalan melengkung; pejalan kaki rekaan kod (bukan model kit); bangunan khas/pokok masih gaya kod; kawan masa nyata perlu pelayan; peta lebih besar belum dibuat.

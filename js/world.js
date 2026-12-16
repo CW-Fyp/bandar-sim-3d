@@ -52,6 +52,23 @@ export function generateMap(map) {
       if (t === T.LAND && (edge > 1.02 + n * 0.25 || (n2 > 0.42 && n > 0.1))) t = T.HILL;
       // sungai terus ke luar peta
       if (!inG && dd < w) t = T.WATER;
+    } else if (map.kind === 'archipelago') {
+      let f = -1; for (const [ox, oz, rr] of [[0, 0, 15], [-21, -8, 10], [18, -13, 11], [-8, 19, 11], [20, 15, 9], [-24, 14, 7]]) { const dx = (x + 0.5 - c - ox) / rr, dz = (z + 0.5 - c - oz) / rr; f = Math.max(f, 1 - Math.hypot(dx, dz) + n * 0.5); }
+      if (f < 0.04) t = T.WATER; else if (f < 0.12) t = T.SAND; else if (f > 0.85 && n2 > 0.0) t = T.HILL;
+    } else if (map.kind === 'delta') {
+      const sea = c + N * 0.3 + n * 7; if (z > sea) t = T.WATER; else if (z > sea - 2) t = T.SAND;
+      else { for (const k of [-0.22, 0.02, 0.26]) { const rc = c + N * k + Math.sin(z * 0.09 + k * 9) * 4 + n * 5; if (Math.abs(x + 0.5 - rc) < 1.5 + (z - c) * 0.02) { t = T.WATER; break; } }
+        if (t === T.LAND && !inG && (x < B - 3 || x > B + N + 2)) t = T.HILL; }
+    } else if (map.kind === 'plains') {
+      for (const [ox, oz, rr] of [[-15, -9, 6], [14, 11, 7], [3, -18, 4]]) { const dx = (x + 0.5 - c - ox) / rr, dz = (z + 0.5 - c - oz) / (rr * 0.8); if (dx * dx + dz * dz < 1 + n * 0.5) t = T.WATER; }
+      const edge = Math.max(Math.abs(x + 0.5 - c), Math.abs(z + 0.5 - c)) / (N / 2); if (t === T.LAND && edge > 1.05 + n * 0.3) t = T.HILL;
+    } else if (map.kind === 'peninsula') {
+      const w = N * 0.36 - Math.max(0, (z - c)) * 0.55; const dx = Math.abs(x + 0.5 - c);
+      if (dx > w + n * 6 || z > c + N * 0.42 + n * 4) t = T.WATER; else if (dx > w - 2 + n * 6 || z > c + N * 0.42 - 2 + n * 4) t = T.SAND;
+      else if (t === T.LAND && z < c - N * 0.3 + n2 * 6) t = T.HILL;
+    } else if (map.kind === 'highland') {
+      const edge = Math.max(Math.abs(x + 0.5 - c), Math.abs(z + 0.5 - c)) / (N / 2);
+      if (n > 0.18 && n2 > -0.1) t = T.HILL; if (Math.hypot(x - c + 9, z - c - 6) < 6 + n * 4) t = T.WATER; if (!inG || edge > 1.0) t = n > -0.1 ? T.HILL : T.LAND;
     } else { // bay
       const coast = c + N * 0.28 + Math.sin(x * 0.09) * 5 + n * 12;
       const bx = (x - c + 6) / 13, bz = (z - coast + 4) / 10;

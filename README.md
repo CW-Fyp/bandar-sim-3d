@@ -28,3 +28,6 @@ Three.js r160 (lesen MIT) disimpan dalam `vendor/`. Tiada build step.
 
 ## Kredit aset
 Model bangunan, jalan dan kereta: Kenney (kenney.nl), lesen CC0. Lihat `models/LICENSE-Kenney.txt`.
+
+## v1.2
+Simulasi zon gaya SimCity: jalan 3 tahap, naik taraf, undo, dasar, pengkhususan, musim, sampah, bas, sandbox, mod foto, 8 peta, slot simpanan, kongsi/lawat bandar kawan (snapshot), penasihat, pejalan kaki. Lihat CLAUDE.md.

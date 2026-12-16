@@ -35,16 +35,20 @@ export class CityView {
   buildRoadsInit() {
     this.roadMesh = {}; this.roadGeo = {};
     this.lampPole = new THREE.InstancedMesh(M.lampGeo(), this.mats.plain, 1400); this.lampPole.count = 0; this.root.add(this.lampPole);
+    this.median = new THREE.InstancedMesh(new THREE.BoxGeometry(0.12, 0.07, 0.96), new THREE.MeshStandardMaterial({ color: '#4d7a4a', roughness: 0.9 }), 2400); this.median.count = 0; this.root.add(this.median);
     this.lampHead = new THREE.InstancedMesh(M.lampHeadGeo(), this.lampHeadMat, 1400); this.lampHead.count = 0; this.root.add(this.lampHead);
   }
   roadMask(i) { const s = this.sim, x = i % N, z = (i / N) | 0; let m = 0; const r = (xx, zz) => xx >= 0 && zz >= 0 && xx < N && zz < N && s.kind[zz * N + xx] === K.ROAD;
     if (r(x, z - 1)) m |= 1; if (r(x + 1, z)) m |= 2; if (r(x, z + 1)) m |= 4; if (r(x - 1, z)) m |= 8; return m; }
   syncRoads() {
-    const s = this.sim, lists = {}; let nl = 0;
+    const s = this.sim, lists = {}; let nl = 0, nm = 0;
     for (let i = 0; i < N * N; i++) if (s.kind[i] === K.ROAD) {
       const br = s.terr[i] === T.WATER, key = (br ? 'b' : 'r') + this.roadMask(i); (lists[key] ||= []).push(i);
       const x = i % N, z = (i / N) | 0;
-      if (!br && (x + z) % 2 === 0 && nl < 1400) { const [wx, wz] = tw(i); _q.setFromAxisAngle(_y, -Math.PI / 4 + (((x >> 1) + z) % 2) * Math.PI); const o = (((x >> 1) + z) % 2) ? 0.43 : -0.43;
+      const rl = s.rlvl[i] || 1, mk = this.roadMask(i);
+      if (!br && rl >= 3 && (mk === 5 || mk === 10) && nm < 2400) { const [wx, wz] = tw(i); _q.setFromAxisAngle(_y, mk === 10 ? Math.PI / 2 : 0); _m.compose(_p.set(wx, 0.05, wz), _q, _s.set(1, 1, 1)); this.median.setMatrixAt(nm++, _m); }
+      if (!br && rl >= 2 && nl < 1396) for (const o of [-0.43, 0.43]) { const [wx, wz] = tw(i); _q.setFromAxisAngle(_y, o > 0 ? 3 * Math.PI / 4 : -Math.PI / 4); _m.compose(_p.set(wx + o, 0.05, wz + o), _q, _s.set(1, 1, 1)); this.lampPole.setMatrixAt(nl, _m); this.lampHead.setMatrixAt(nl, _m); nl++; }
+      else if (!br && (x + z) % 2 === 0 && nl < 1400) { const [wx, wz] = tw(i); _q.setFromAxisAngle(_y, -Math.PI / 4 + (((x >> 1) + z) % 2) * Math.PI); const o = (((x >> 1) + z) % 2) ? 0.43 : -0.43;
         _m.compose(_p.set(wx + o, 0.05, wz + o), _q, _s.set(1, 1, 1)); this.lampPole.setMatrixAt(nl, _m); this.lampHead.setMatrixAt(nl, _m); nl++; }
     }
     for (const k in this.roadMesh) this.roadMesh[k].count = 0;
@@ -57,6 +61,7 @@ export class CityView {
       }
       arr.forEach((i, n) => { const [x, z] = tw(i); _m.makeTranslation(x, 0, z); m.setMatrixAt(n, _m); }); m.count = arr.length; m.instanceMatrix.needsUpdate = true;
     }
+    this.median.count = nm; this.median.instanceMatrix.needsUpdate = true;
     this.lampPole.count = nl; this.lampHead.count = nl; this.lampPole.instanceMatrix.needsUpdate = true; this.lampHead.instanceMatrix.needsUpdate = true;
   }
 

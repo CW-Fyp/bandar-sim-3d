@@ -1,7 +1,7 @@
 // Service worker: simpan semua fail supaya game boleh dimain offline selepas dipasang.
-const CACHE = 'bandar-sim-v2';
+const CACHE = 'bandar-sim-v3';
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest',
-  './js/main.js', './js/data.js', './js/world.js', './js/models.js', './js/sim.js', './js/city.js', './js/traffic.js', './js/audio.js', './js/save.js', './js/kit.js',
+  './js/main.js', './js/data.js', './js/world.js', './js/models.js', './js/sim.js', './js/city.js', './js/traffic.js', './js/audio.js', './js/save.js', './js/kit.js', './js/advisor.js', './js/peds.js',
   './vendor/addons/loaders/GLTFLoader.js', './vendor/addons/utils/BufferGeometryUtils.js',
   './vendor/three.module.min.js', './vendor/addons/postprocessing/EffectComposer.js', './vendor/addons/postprocessing/RenderPass.js', './vendor/addons/postprocessing/UnrealBloomPass.js',
   './vendor/addons/postprocessing/OutputPass.js', './vendor/addons/postprocessing/Pass.js', './vendor/addons/postprocessing/ShaderPass.js', './vendor/addons/postprocessing/MaskPass.js',
