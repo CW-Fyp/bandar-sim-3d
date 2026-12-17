@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v1.4** (lihat v1.2–v1.4 di bawah).
+> Versi semasa: **v2.0** (lihat v1.2–v2.0 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -97,3 +97,14 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 **SW cache:** `bandar-sim-v5`.
 **Nota:** 14 pautan YouTube tidak boleh dibuka (WebFetch disekat/had kadar) — mekanik dikaji melalui teks sahaja. Nama/aset SimCity/CS2 TIDAK disalin (generik sahaja).
 **Isu tertunggak v1.4:** Undo naik taraf tidak mengembalikan item yang digunakan; tiada kenderaan lori/pergerakan barang; tiada pasaran/dagangan antara bandar kawan; FPS phone sebenar belum diuji; bas tidak bergerak; tiada jalan melengkung.
+
+## v2.0 (2026-12-17) — Mod Pembina (gaya BuildIt), dikaji daripada 3 video gameplay pengguna (Part 2–4; Part 1 tidak sempat dimuat naik)
+**Dilihat dalam video:** bina bangunan satu-satu dengan pemasa; gelembung syiling di atas bangunan, tap untuk kutip cukai; XP/level & naik level buka bangunan baru; kilang → bahan → kedai; stor bandar (kapasiti dinaik taraf); naik taraf rumah guna bahan (paku/papan/bata); perkhidmatan dengan overlay liputan hijau/merah; "Ready for upgrade"; kitaran jalan dua lorong. Aset/nama/watak SimCity TIDAK disalin (generik sahaja).
+**Pilihan pengguna:** mod BARU dalam game yang sama (mod zon kekal). Dipilih pada skrin Bandar baru: kotak "Mod Pembina" (`sim.bi`).
+**Kod:**
+- `data.js`: `BI_COST=[0,150,260,400]`, `BI_TIME=[0,20,30,45]`, `BI_RATE=[0,1.6,4.5,11]` (syiling/saat ikut tahap), `BI_CAP=100` s.
+- `sim.js`: `bi, tx[] (cukai terkumpul), bt[] (pemasa bina/naik taraf), xp, plv`; `grow()` mati dalam mod ini; `economy()` tiada cukai bulanan (hanya kos); `biBuild/biUpgrade/biCollect/biCollectAll/biStep`, `addXp/xpNeed/lvFor`, `prog` (kemajuan buka bangunan = level, bukan penduduk), peristiwa `coin`/`levelup`. Naik taraf guna item stor (UPG_ITEMS penuh, bukan separuh) + duit + pemasa. Serialize simpan `bi/xp/plv/bis`.
+- `main.js`: HUD Lv + bar XP + butang "Kutip" (semua), panel zon: Bina / Kutip / Naik taraf, ketik bangunan yang cukai siap = kutip terus, toast level & syiling.
+- `city.js`: ikon gelembung syiling (tertinggi bila siap ≥40% kapasiti) & ikon pembinaan (oren), ikon indeks 4 & 5.
+**Ujian:** t16 baru (bina → pemasa → cukai → kutip → naik taraf guna item → kutip semua → simpan/muat). Suite penuh t1–t16, t3 (3 saiz), t4 (2 orientasi) lulus tanpa ralat konsol. Pembetulan semasa ujian: lokasi ujian atas air; ikon syiling tersembunyi di dalam model bangunan & tersasar satu petak (tambah +0.5, tinggi ikut tahap).
+**Isu tertunggak v2.0:** kod kongsi BS2 tidak membawa `bi`/`tx`/`bt` (bandar Pembina yang dikongsi jadi mod zon); belum ada pasaran dagangan/permintaan penduduk bertanda, tiada kad "Ready for upgrade", tiada kawasan pengembangan berkunci, tiada bencana yang dilancarkan pemain; imbangan ekonomi belum disetel pada main sebenar; video Part 1 belum dikaji; video lain akan dikongsi pengguna.

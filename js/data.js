@@ -177,3 +177,6 @@ export const ITEMS = {
 export const STORE_BASE = 50;
 // Naik taraf bangunan: guna bahan (jika ada) untuk kos separuh
 export const UPG_ITEMS = { 2: { paku: 2, papan: 2 }, 3: { bata: 2, pita: 2 } };
+
+// Mod Pembina
+export const BI_COST = [0, 150, 260, 400], BI_TIME = [0, 20, 30, 45], BI_RATE = [0, 1.6, 4.5, 11], BI_CAP = 100;

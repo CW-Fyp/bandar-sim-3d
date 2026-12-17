@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS } from './data.js';
+import { ITEMS, BI_COST, BI_TIME, UPG_ITEMS } from './data.js';
 import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS, RLV, POLICIES, SPECS, SEASON_N, seasonOf, canUpgrade } from './data.js';
 import { advise, stallWhy as stallWhy0 } from './advisor.js';
 const stallWhy = (z) => stallWhy0(G.sim, z);
@@ -152,14 +152,14 @@ function renderSub() {
     const z = [[1, 'Kediaman', '#43c45a', 'Rumah & pangsapuri'], [2, 'Perniagaan', '#3d8ff0', 'Kedai & pejabat'], [3, 'Industri', '#f2b134', 'Kilang & gudang'], [0, 'Nyahzon', '#9fb4c8', 'Buang zon kosong']];
     el.innerHTML = z.map(([k, n, c, d]) => `<button class="item ${tool.t === 'zone' && tool.zone === k ? 'on' : ''}" data-zone="${k}"><i style="background:${c}"></i><b>${n}</b><span>${k ? '$' + COST.zone + '/petak' : 'Percuma'}</span><em>${d}</em></button>`).join('');
   } else {
-    el.innerHTML = BKEYS.filter((k) => BLD[k].cat === openCat).map((k) => { const b = BLD[k], lock = b.unlock > pop;
-      return `<button class="item ${lock ? 'lock' : ''} ${tool.key === k ? 'on' : ''}" data-key="${k}"><b>${b.n}</b><span>${lock ? 'Buka: ' + fmt(b.unlock) + ' org' : money(b.cost)}</span><em>${b.pw ? 'Letrik +' + b.pw : b.wt ? 'Air +' + b.wt : b.r ? 'Liputan ' + b.r + ' petak' : ''} · ${b.size}×${b.size}</em></button>`; }).join('');
+    el.innerHTML = BKEYS.filter((k) => BLD[k].cat === openCat).map((k) => { const b = BLD[k], lock = b.unlock > G.sim.prog;
+      return `<button class="item ${lock ? 'lock' : ''} ${tool.key === k ? 'on' : ''}" data-key="${k}"><b>${b.n}</b><span>${lock ? (G.sim.bi ? 'Level ' + G.sim.lvFor(b.unlock) : 'Buka: ' + fmt(b.unlock) + ' org') : money(b.cost)}</span><em>${b.pw ? 'Letrik +' + b.pw : b.wt ? 'Air +' + b.wt : b.r ? 'Liputan ' + b.r + ' petak' : ''} · ${b.size}×${b.size}</em></button>`; }).join('');
   }
   el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; SFX.click();
     if (b.dataset.rl) { tool.rl = +b.dataset.rl; openCat = null; setTool('road'); toast(RLV[tool.rl].n + ' dipilih'); renderSub(); markCats(); return; }
     if (b.dataset.city) { const k = b.dataset.city; openCat = null; renderSub(); markCats(); if (k === 'undo') doUndo(); else if (k === 'foto') startPhoto(); else openCity(k); return; }
     if (b.dataset.zone !== undefined) { setTool('zone', +b.dataset.zone); }
-    else { const k = b.dataset.key; if (BLD[k].unlock > G.sim.pop) { toast(`${BLD[k].n} dibuka pada ${fmt(BLD[k].unlock)} penduduk`, 'bad'); return; } setTool('bld', 0, k); toast(BLD[k].d); }
+    else { const k = b.dataset.key; if (BLD[k].unlock > G.sim.prog) { toast(G.sim.bi ? `${BLD[k].n} dibuka pada Level ${G.sim.lvFor(BLD[k].unlock)}` : `${BLD[k].n} dibuka pada ${fmt(BLD[k].unlock)} penduduk`, 'bad'); return; } setTool('bld', 0, k); toast(BLD[k].d); }
     openCat = null; renderSub(); markCats(); };
 }
 function setTool(t, zone = 0, key = null) {
@@ -268,7 +268,7 @@ function endPtr(e) {
   G.lastTap = { moved: Math.round(moved), ms: Math.round(performance.now() - p.t), tool: tool.t, drag: !!drag, b: p.b };
   if (drag) { holdDrag(); return; }
   if (tool.t === 'bld' && p.b === 0) { const t = tileAt(e.clientX, e.clientY); if (t) { ghostAt(t); const err = G.sim.canPlace(tool.key, tool.gx, tool.gz); if (err) { SFX.error(); toast(err, 'bad'); flushEvents(); } else setPending({ t: 'bld', key: tool.key, gx: tool.gx, gz: tool.gz, cost: BLD[tool.key].cost, label: BLD[tool.key].n }); } return; }
-  if (!tool.t && p.b === 0 && moved < 12 && performance.now() - p.t < 1000) { const t = tileAt(e.clientX, e.clientY); if (t && t.in) showInfo(t.i); else closeInfo(); }
+  if (!tool.t && p.b === 0 && moved < 12 && performance.now() - p.t < 1000) { const t = tileAt(e.clientX, e.clientY); if (t && t.in) { const sm = G.sim; if (sm.bi && !G.visit && sm.kind[t.i] === K.ZONE && sm.biReady(t.i)) sm.biCollect(t.i); showInfo(t.i); } else closeInfo(); }
 }
 canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', (e) => { drag = null; if (pending && pending.t !== 'bld') cancelPending(); G.view && G.view.showTiles([], '#fff'); ptrs.delete(e.pointerId); gest = null; });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); if (!G.playing) return; cam.tdist *= Math.pow(1.0015, e.deltaY); clampCam(); }, { passive: false });
@@ -301,7 +301,10 @@ function showInfo(i) {
     <div class="kv" style="margin-top:8px"><span>Polis</span><b>${pct(s.cov.police[a])}</b><span>Bomba</span><b>${pct(s.cov.fire[a])}</b><span>Kesihatan</span><b>${pct(s.cov.health[a])}</b><span>Pendidikan</span><b>${pct(s.cov.edu[a])}</b></div>`;
   if (k === K.ZONE) { const z = s.zone[a], l = s.lvl[a];
     h = `<h4>${l ? ['', 'Rumah', 'Kedai', 'Kilang'][z] + ' tahap ' + l : 'Zon ' + ZNAME[z] + ' kosong'}</h4><div class="sub2">${l ? (z === 1 ? CAP[1][l] + ' penduduk' : CAP[z][l] + ' pekerjaan') : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : stallWhy(z)}</div>${chips}${env}`;
-    acts = undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
+    if (s.bi) { const rd = Math.floor(s.tx[a]); h = h.replace(/<div class="sub2">.*?<\/div>/, `<div class="sub2">${s.bt[a] > 0 ? (l ? 'Dinaik taraf' : 'Sedang dibina') + ': ' + Math.ceil(s.bt[a]) + ' s lagi' : l ? 'Cukai terkumpul: ' + money(rd) + ' / ' + money(Math.round(s.biRate(a) * 100)) : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : 'Tanah kosong — sedia dibina'}</div>`);
+      if (s.bt[a] > 0) acts = `<button disabled>Sedang bekerja…</button>`; else if (!l) acts = `<button class="primary" data-act="bbuild">Bina · ${money(BI_COST[z])} · ${BI_TIME[z]} s</button>`;
+      else acts = (rd >= 1 ? `<button class="primary" data-act="bcol">Kutip ${money(rd)}</button>` : '') + (l < 3 ? `<button data-act="bupg">Naik taraf · ${Object.entries(UPG_ITEMS[l + 1]).map(([k, n]) => n + ' ' + ITEMS[k].n.toLowerCase()).join(' + ')} + ${money(Math.round(BI_COST[z] * 1.5 * l))}</button>` : '<button disabled>Tahap maksimum</button>'); acts += `<button class="danger" data-act="bull">Roboh</button>`; }
+    else acts = undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.BLD) { const key = BKEYS[s.bld[a] - 1], b = BLD[key];
     h = `<h4>${b.n}${canUpgrade(b) ? ' · Tahap ' + (s.blvl[a] || 1) : ''}</h4><div class="sub2">${b.d}</div>${chips}<div class="kv"><span>Penyelenggaraan</span><b>${money(b.up)}/bln</b>${b.pw ? `<span>Bekalan letrik</span><b>${fmt(b.pw * (key === 'wind' ? s.windBonus(a) : 1))}</b>` : ''}${b.wt ? `<span>Bekalan air</span><b>${fmt(b.wt)}</b>` : ''}${b.r ? `<span>Jejari liputan</span><b>${b.r} petak</b>` : ''}${b.jobs ? `<span>Pekerjaan</span><b>${b.jobs}</b>` : ''}</div>`;
     const pk = s.prodKind(a); if (pk) { const q = s.queues[a] || [], rd = s.readyCount(a), on = pk.prod === 'factory' || (s.pow[a] && s.wat[a]);
@@ -318,7 +321,7 @@ function showInfo(i) {
   else G.view.showTiles([a], '#ffffff');
 }
 $('info').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b || performance.now() - (G.infoAt || 0) < 300) return; const s = G.sim, act = b.dataset.act; SFX.click();
-  if (act === 'x') return closeInfo(); if (act === 'prod') return openProd(infoI); if (act === 'undo') { const keep = infoI; doUndo(); if (G.sim.kind[keep] !== K.EMPTY) showInfo(keep); return; } if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
+  if (act === 'x') return closeInfo(); if (act === 'bbuild' || act === 'bupg') { const err = act === 'bbuild' ? s.biBuild(infoI) : s.biUpgrade(infoI); if (err) { SFX.error(); toast(err, 'bad'); } showInfo(infoI); return; } if (act === 'bcol') { s.biCollect(infoI); showInfo(infoI); return; } if (act === 'prod') return openProd(infoI); if (act === 'undo') { const keep = infoI; doUndo(); if (G.sim.kind[keep] !== K.EMPTY) showInfo(keep); return; } if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
 function closeInfo() { infoI = -1; $('info').classList.add('hidden'); if (G.view && !drag) G.view.showTiles([], '#fff'); }
 
 // ---------- Penasihat, dasar & pengkhususan ----------
@@ -536,7 +539,8 @@ function openNew() {
   $('maps').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; SFX.click(); pickMap = +b.dataset.m; for (const c of $('maps').children) c.classList.toggle('on', +c.dataset.m === pickMap); };
 }
 $('bNew').onclick = () => { initAudio(); SFX.click(); openNew(); };
-$('bStart').onclick = () => { SFX.click(); const m = MAPS[pickMap]; const nm = ($('nName').value.trim() || 'Bandar ' + m.n).slice(0, 24); startGame(m, null, { id: newSlotId(), name: nm }, { sandbox: $('nSand').checked }); };
+$('bStart').onclick = () => { SFX.click(); const m = MAPS[pickMap]; const nm = ($('nName').value.trim() || 'Bandar ' + m.n).slice(0, 24); startGame(m, null, { id: newSlotId(), name: nm }, { sandbox: $('nSand').checked, bi: $('nBi').checked }); };
+$('bCollectAll').onclick = () => { const r = G.sim.biCollectAll(); if (!r.n) toast('Tiada cukai untuk dikutip lagi', 'bad'); };
 $('bContinue').onclick = () => { initAudio(); SFX.click(); const id = lastSlotId(), sv = id && loadSlot(id), m = sv && MAPS.find((x) => x.id === (sv.mapId || sv.map)); if (sv && m) startGame(m, sv, { id, name: sv.name }); };
 const lastSlotId = () => { const l = listSlots(); return l.find((x) => x.id === ST.lastSlot) ? ST.lastSlot : l[0] && l[0].id; };
 $('bSettings').onclick = () => { initAudio(); SFX.click(); openSettings(); };
@@ -553,6 +557,7 @@ function startGame(map, save, slot = {}, opts = {}) {
   document.body.classList.toggle('visiting', G.visit); $('visitBar').classList.toggle('hidden', !G.visit);
   if (!G.visit) { ST.lastMap = map.id; ST.lastSlot = G.slot.id; saveSet(ST); }
   if (!save && opts.sandbox) { G.sim.sandbox = true; G.sim.money = 999999999; }
+  if (!save && opts.bi) { G.sim.bi = true; G.sim.money = G.sim.sandbox ? G.sim.money : 8000; }
   $('hud').classList.remove('hidden'); setTool(null); openCat = null; renderSub(); setLayer(null); closeInfo(); setSpeed(1);
   cam.tx = cam.tz = 0; cam.tdist = 30; cam.tpitch = 0.9; cam.tyaw = 0.75; if (!save) { const c = N / 2; let best = null;
     for (let r = 0; r < 20 && !best; r++) for (let z = c - r; z <= c + r && !best; z++) for (let x = c - r; x <= c + r; x++) if (G.sim.buildable(z * N + x)) { best = [x, z]; break; } if (best) { cam.tx = best[0] - N / 2; cam.tz = best[1] - N / 2; } }
@@ -586,6 +591,8 @@ function flushEvents() {
     if (ev.type === 'burnt') toast('Sebuah bangunan musnah terbakar.', 'bad');
     if (ev.type === 'flood') toast(`Banjir! ${ev.n} bangunan terjejas.`, 'bad');
     if (ev.type === 'ach') grantAch(ev.id);
+    if (ev.type === 'levelup') { toast(`Naik Level ${ev.lv}! Hadiah ${money(500 * ev.lv)}`, 'good'); SFX.mission(); }
+    if (ev.type === 'coin') { G.coinFx = (G.coinFx || 0) + ev.v; clearTimeout(G.coinT); G.coinT = setTimeout(() => { toast('+' + money(G.coinFx) + ' cukai', 'good'); G.coinFx = 0; }, 250); SFX.cash(); }
   }
 }
 function grantAch(id) { const s = G.sim; if (s.ach[id]) return; s.ach[id] = 1; const a = ACH.find((x) => x.id === id); toast(`Pencapaian: ${a.n}!`, 'good'); SFX.mission(); }
@@ -612,16 +619,17 @@ function checkGoals() {
   A('first_road', s.stats.roads > 0); A('pop1k', s.pop >= 1000); A('pop10k', s.pop >= 10000); A('pop50k', s.pop >= 50000); A('metro', s.pop >= WIN_POP); A('rich', s.money >= 1e6);
   A('green', s.pop >= 2000 && s.powSup > 0 && !c.coal); A('happy90', s.pop >= 1000 && s.happy >= 90); A('firefighter', s.stats.firesOut >= 10); A('tower3', (s.n3 || 0) >= 20); A('landmarks', c.clock && c.stadium && c.tvt && c.ferris);
   if (s.pop >= WIN_POP && !s.won) { s.won = true; pauseFor(); openPanel(`<div class="win"><h2>Tahniah!</h2><p>${G.map.n} kini sebuah <b>Metropolis</b> dengan ${fmt(s.pop)} penduduk. Anda menang!</p><p>Anda boleh terus membina tanpa had.</p><div class="row end" style="justify-content:center"><button class="primary" data-close>Teruskan membina</button></div></div>`); SFX.mission(); }
-  for (const k of BKEYS) { const u = BLD[k].unlock; if (u && G.lastPop < u && s.pop >= u) toast(`Dibuka: ${BLD[k].n}`, 'good'); }
+  for (const k of BKEYS) { const u = BLD[k].unlock; if (u && G.lastPop < u && s.pop >= u && !s.bi) toast(`Dibuka: ${BLD[k].n}`, 'good'); }
   G.lastPop = s.pop;
   const d = s.daily; const claim = d && d.ids.some((id) => !d.done.includes(id) && dailyProg(DAILY[id].t) >= DAILY[id].v); $('goalDot').classList.toggle('hidden', !claim);
-  const sig = BKEYS.filter((k) => BLD[k].unlock <= s.pop).length; if (openCat && sig !== G.unlockSig) renderSub(); G.unlockSig = sig;
+  const sig = BKEYS.filter((k) => BLD[k].unlock <= s.prog).length; if (openCat && sig !== G.unlockSig) renderSub(); G.unlockSig = sig;
 }
 let lastMoney = 0;
 function updateHUD() {
   const s = G.sim; if (!s) return;
   let r = RANKS[0]; for (const x of RANKS) if (s.pop >= x.p) r = x;
   $('hRank').textContent = r.n; $('hDate').textContent = `${MONTHS[s.month % 12]} Tahun ${1 + Math.floor(s.month / 12)}`;
+  $('hBi').classList.toggle('hidden', !s.bi); if (s.bi) { $('hLv').textContent = s.plv; $('hXp').style.width = Math.min(100, s.xp / s.xpNeed() * 100) + '%'; }
   $('hMoney').textContent = s.sandbox ? '∞ Sandbox' : money(s.money); $('hPop').textContent = fmt(s.pop);
   const net = s.inc.total - s.exp.total; $('hDelta').textContent = s.month ? (net >= 0 ? '+' : '') + fmt(net) : ''; $('hDelta').className = 'delta ' + (net >= 0 ? 'up' : 'dn');
   $('hHappy').style.width = Math.round(s.happy) + '%'; $('hHappy').style.background = s.happy > 65 ? '#43c45a' : s.happy > 40 ? '#f2b134' : '#ff5a4a';

@@ -1,6 +1,6 @@
 // Enjin simulasi bandar: petak, jalan, zon, utiliti (ikut rangkaian jalan), perkhidmatan,
 // nilai tanah, pencemaran, jenayah, kegembiraan, permintaan R/C/I, ekonomi, kebakaran, banjir, cuaca.
-import { N, B, E, Z, CAP, ZPOW, ZWAT, COST, BLD, BKEYS, RLV, canUpgrade, upgCost, seasonOf, ITEMS, STORE_BASE, UPG_ITEMS } from './data.js';
+import { N, B, E, Z, CAP, ZPOW, ZWAT, COST, BLD, BKEYS, RLV, canUpgrade, upgCost, seasonOf, ITEMS, STORE_BASE, UPG_ITEMS, BI_COST, BI_TIME, BI_RATE, BI_CAP } from './data.js';
 const PARK_FREE = ['park', 'bigpark', 'plaza']; // satu-satunya yang boleh dibina tanpa jalan
 export const needsRoad = (key) => !PARK_FREE.includes(key);
 import { T } from './world.js';
@@ -19,7 +19,7 @@ export class Sim {
     this.terr = new Uint8Array(L); this.tree = new Uint8Array(L);
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const e = (z + B) * E + x + B; this.terr[z * N + x] = gen.terr[e]; this.tree[z * N + x] = gen.tree[e]; }
     this.kind = new Uint8Array(L); this.zone = new Uint8Array(L); this.lvl = new Uint8Array(L); this.vari = new Uint8Array(L);
-    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
+    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.bi = false; this.tx = new Float32Array(L); this.bt = new Float32Array(L); this.xp = 0; this.plv = 1; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
     this.fire = new Float32Array(L); this.flood = new Float32Array(L); this.rubT = new Float32Array(L);
     this.comp = new Int32Array(L).fill(-1); this.pow = new Uint8Array(L); this.wat = new Uint8Array(L);
     this.lv = new Float32Array(L); this.poll = new Float32Array(L); this.crime = new Float32Array(L); this.traf = new Float32Array(L);
@@ -91,7 +91,7 @@ export class Sim {
     if (needsRoad(key) && !this.adjRoad(x, z, s)) return 'Mesti bersebelahan jalan (taman sahaja boleh tanpa jalan)';
     if (BLD[key].water) { for (let dz = -1; dz <= s; dz++) for (let dx = -1; dx <= s; dx++) if (this.isWaterE(x + dx, z + dz)) nearWater = true; if (!nearWater) return 'Mesti bersebelahan air'; }
     if (BLD[key].mark && this.countB(key) > 0) return 'Mercu tanda ini sudah dibina';
-    if (BLD[key].unlock > this.pop && !this.unlockAll) return `Dibuka pada ${BLD[key].unlock.toLocaleString()} penduduk`;
+    if (BLD[key].unlock > this.prog && !this.unlockAll) return this.bi ? `Dibuka pada Level ${this.lvFor(BLD[key].unlock)}` : `Dibuka pada ${BLD[key].unlock.toLocaleString()} penduduk`;
     return null;
   }
   adjRoad(x, z, s) { for (let d = 0; d < s; d++) for (const [a, b] of [[x + d, z - 1], [x + d, z + s], [x - 1, z + d], [x + s, z + d]]) if (this.in(a, b) && this.kind[this.idx(a, b)] === K.ROAD) return true; return false; }
@@ -123,7 +123,7 @@ export class Sim {
       this.kind[i] = K.BLD; this.bld[i] = bi; this.own[i] = a; this.blvl[i] = 1; this.tree[i] = 0; this.zone[i] = 0; this.lvl[i] = 0; this.touch(i); }
     this.netDirty = true; this.covDirty = true;
     if (BLD[key].cat === 'rec') this.bump('d_parks', 1); if (BLD[key].cat === 'serv') this.bump('d_serv', 1);
-    this.emit('placed', { key }); return true;
+    if (this.bi) this.addXp(15); this.emit('placed', { key }); return true;
   }
   countB(key) { const bi = BKEYS.indexOf(key) + 1; let n = 0; for (let i = 0; i < N * N; i++) if (this.kind[i] === K.BLD && this.own[i] === i && this.bld[i] === bi) n++; return n; }
   extinguish(i) { if (this.fire[i] <= 0) return false; if (!this.spend(300)) return false; this.putOut(i); return true; }
@@ -255,7 +255,7 @@ export class Sim {
       if (this.kind[i] === K.BLD && this.own[i] === i) { const b = BLD[BKEYS[this.bld[i] - 1]]; serv += b.up * (1 + 0.4 * ((this.blvl[i] || 1) - 1)); if (b.mark) tour += 300 + this.pop * 0.02; } }
     for (const k in this.policies) serv += POLICY_UP(k);
     const sp = this.spec; tour *= (this.policies.tour ? 1.5 : 1) * (sp === 'tour' ? 1.6 : 1);
-    const tax = Math.round(this.pop * this.tax.r * 0.16 + this.jobsC * this.tax.c * 0.2 * (this.policies.night ? 1.1 : 1) * (sp === 'tech' ? 1.3 : 1) + this.jobsI * this.tax.i * 0.18 * (sp === 'ind' ? 1.25 : 1));
+    const tax = this.bi ? 0 : Math.round(this.pop * this.tax.r * 0.16 + this.jobsC * this.tax.c * 0.2 * (this.policies.night ? 1.1 : 1) * (sp === 'tech' ? 1.3 : 1) + this.jobsI * this.tax.i * 0.18 * (sp === 'ind' ? 1.25 : 1));
     const eR = Math.round(roads * 0.6 + bridges * 2.5);
     this.season = seasonOf(this.month);
     this.inc = { tax, tour: Math.round(tour), total: tax + Math.round(tour) }; this.exp = { road: eR, serv, total: eR + serv };
@@ -282,6 +282,7 @@ export class Sim {
   }
   // ---------- Pertumbuhan ----------
   grow(n) {
+    if (this.bi) return;
     const L = N * N;
     for (let k = 0; k < n; k++) {
       const i = (this.r() * L) | 0; if (this.kind[i] !== K.ZONE || this.fire[i] > 0) continue;
@@ -354,22 +355,54 @@ export class Sim {
     if (this.covDirty) this.updateCoverage();
     if (this.utilDirty || this.netDirty) { this.updateUtil(); this.utilDirty = false; }
     this.growAcc += dt; while (this.growAcc > 0.25) { this.growAcc -= 0.25; this.grow(40); }
-    this.hazards(dt); this.prodStep(dt);
+    this.hazards(dt); this.prodStep(dt); if (this.bi) this.biStep(dt);
     this.t += dt; if (this.t >= MONTH_SEC) { this.t -= MONTH_SEC; this.updateUtil(); this.recount(); this.monthly(); }
     this.recAcc = (this.recAcc || 0) + dt; if (this.recAcc > 1) { this.recAcc = 0; this.recount(); }
   }
 
+  // ---------- Mod Pembina (gaya mobile): bina satu-satu, tap kutip cukai, XP & level ----------
+  get prog() { return this.bi ? this.plv * 450 - 400 : this.pop; }
+  lvFor(u) { return Math.max(1, Math.ceil((u + 400) / 450)); }
+  xpNeed() { return 80 + 70 * this.plv; }
+  addXp(n) { this.xp += n; while (this.xp >= this.xpNeed()) { this.xp -= this.xpNeed(); this.plv++; if (!this.sandbox) this.money += 500 * this.plv; this.emit('levelup', { lv: this.plv }); } }
+  biRate(i) { const z = this.zone[i], l = this.lvl[i]; return (BI_RATE[l] || 0) * (z === 2 ? 1.25 : z === 3 ? 1.1 : 1); }
+  biReady(i) { return this.tx[i] >= Math.max(20, this.biRate(i) * BI_CAP * 0.4); }
+  biOk(i) { return this.connT && this.connT[i] >= 0 && this.pow[i] && this.wat[i] && this.flood[i] <= 0 && this.fire[i] <= 0; }
+  biBuild(i) {
+    if (!this.bi || this.kind[i] !== K.ZONE || this.lvl[i] || this.bt[i] > 0) return 'Tidak boleh dibina di sini';
+    if (!this.biOk(i)) return 'Perlu jalan, letrik & air';
+    const c = BI_COST[this.zone[i]]; if (!this.spend(c)) return 'Duit tidak cukup';
+    this.bt[i] = BI_TIME[this.zone[i]]; this.touch(i); this.emit('placed', { key: 'zone' }); return null;
+  }
+  biUpgrade(i) {
+    const l = this.lvl[i]; if (!this.bi || this.kind[i] !== K.ZONE || !l || l >= 3 || this.bt[i] > 0) return 'Tidak boleh dinaik taraf';
+    if (!this.biOk(i)) return 'Perlu jalan, letrik & air';
+    const need = UPG_ITEMS[l + 1]; for (const k in need) if ((this.inv[k] || 0) < need[k]) return `Perlu ${need[k]} ${ITEMS[k].n.toLowerCase()} (ada ${this.inv[k] || 0})`;
+    const c = Math.round(BI_COST[this.zone[i]] * 1.5 * l); if (!this.spend(c)) return 'Duit tidak cukup';
+    for (const k in need) this.inv[k] -= need[k]; this.bt[i] = BI_TIME[this.zone[i]] * 1.5 * l; this.touch(i); return null;
+  }
+  biCollect(i) { const v = Math.floor(this.tx[i]); if (v < 1) return 0; this.tx[i] = 0; if (!this.sandbox) this.money += v; this.addXp(1); this.stats.taxSum += v; this.bump('d_tax', v); this.emit('coin', { i, v }); return v; }
+  biCollectAll() { let t = 0, n = 0; for (let i = 0; i < N * N; i++) if (this.kind[i] === K.ZONE && this.tx[i] >= 1) { t += this.biCollect(i); n++; } return { t, n }; }
+  biStep(dt) {
+    for (let i = 0; i < N * N; i++) {
+      if (this.kind[i] !== K.ZONE) { if (this.tx[i] || this.bt[i]) { this.tx[i] = 0; this.bt[i] = 0; } continue; }
+      if (this.bt[i] > 0) { this.bt[i] -= dt; if (this.bt[i] <= 0) { this.bt[i] = 0; this.lvl[i]++; if (this.lvl[i] === 1) this.vari[i] = (this.r() * 255) | 0; this.touch(i); this.emit('grow', { i }); this.utilDirty = true; this.stats.lvlUps++; this.addXp(8 * this.lvl[i] * this.zone[i]); } continue; }
+      if (this.lvl[i] && this.biOk(i)) { const r = this.biRate(i), cap = r * BI_CAP; if (this.tx[i] < cap) this.tx[i] = Math.min(cap, this.tx[i] + r * dt); }
+    }
+  }
+
   // ---------- Simpan / muat ----------
   serialize() {
+    const bis = []; if (this.bi) for (let i = 0; i < N * N; i++) if (this.tx[i] >= 1 || this.bt[i] > 0) bis.push([i, Math.round(this.tx[i]), Math.round(this.bt[i] * 10) / 10]);
     const enc = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
-    return { v: 2, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
+    return { v: 2, bi: this.bi, xp: this.xp, plv: this.plv, bis, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
       stats: this.stats, mission: this.mission, ach: this.ach, daily: this.daily, won: this.won, weather: this.weather,
       kind: enc(this.kind), zone: enc(this.zone), lvl: enc(this.lvl), vari: enc(this.vari), bld: enc(this.bld), tree: enc(this.tree), own: Array.from(this.own).map((v, i) => v >= 0 && v !== i ? i - v : 0) };
   }
   load(d) {
     const dec = (s, a) => { const b = atob(s); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
     for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) if (d[k]) dec(d[k], this[k]);
-    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.inv = d.inv || {}; this.queues = d.queues || {};
+    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.bi = !!d.bi; this.xp = d.xp || 0; this.plv = d.plv || 1; if (d.bis) for (const [i, a, b] of d.bis) { this.tx[i] = a; this.bt[i] = b; } this.inv = d.inv || {}; this.queues = d.queues || {};
     for (let i = 0; i < N * N; i++) { if (this.kind[i] === K.ROAD && !this.rlvl[i]) this.rlvl[i] = 1; if (this.kind[i] === K.BLD && !this.blvl[i]) this.blvl[i] = 1; }
     for (const k of ['money', 't', 'month', 'tax', 'happy', 'demand', 'hist', 'stats', 'mission', 'ach', 'daily', 'won']) if (d[k] !== undefined) this[k] = d[k];
     this.stats = Object.assign({ roads: 0, fires: 0, firesOut: 0, floods: 0, lvlUps: 0, taxSum: 0, parks: 0, servs: 0 }, this.stats);
