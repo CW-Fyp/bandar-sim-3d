@@ -19,7 +19,7 @@ export class Sim {
     this.terr = new Uint8Array(L); this.tree = new Uint8Array(L);
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const e = (z + B) * E + x + B; this.terr[z * N + x] = gen.terr[e]; this.tree[z * N + x] = gen.tree[e]; }
     this.kind = new Uint8Array(L); this.zone = new Uint8Array(L); this.lvl = new Uint8Array(L); this.vari = new Uint8Array(L);
-    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.bi = false; this.tx = new Float32Array(L); this.bt = new Float32Array(L); this.xp = 0; this.plv = 1; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
+    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.bi = false; this.cash = 50; this.keys = 0; this.tx = new Float32Array(L); this.bt = new Float32Array(L); this.xp = 0; this.plv = 1; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
     this.fire = new Float32Array(L); this.flood = new Float32Array(L); this.rubT = new Float32Array(L);
     this.comp = new Int32Array(L).fill(-1); this.pow = new Uint8Array(L); this.wat = new Uint8Array(L);
     this.lv = new Float32Array(L); this.poll = new Float32Array(L); this.crime = new Float32Array(L); this.traf = new Float32Array(L);
@@ -193,7 +193,7 @@ export class Sim {
       }
     }
     const P = this.policies, sp = this.spec, em = (P.edu ? 1.25 : 1) * (sp === 'edu' ? 1.2 : 1); if (em !== 1) { const e = this.cov.edu; for (let i = 0; i < L; i++) e[i] *= em; }
-    let cap = STORE_BASE; for (let a = 0; a < L; a++) if (this.kind[a] === K.BLD && this.own[a] === a) { const b = BLD[BKEYS[this.bld[a] - 1]]; if (b && b.store) cap += b.store; } this.stoCap = cap;
+    let cap = this.bi ? 30 : STORE_BASE; for (let a = 0; a < L; a++) if (this.kind[a] === K.BLD && this.own[a] === a) { const b = BLD[BKEYS[this.bld[a] - 1]]; if (b && b.store) cap += b.store; } this.stoCap = cap;
     this.covDirty = false;
   }
   // kabur ringkas 3x3
@@ -395,14 +395,14 @@ export class Sim {
   serialize() {
     const bis = []; if (this.bi) for (let i = 0; i < N * N; i++) if (this.tx[i] >= 1 || this.bt[i] > 0) bis.push([i, Math.round(this.tx[i]), Math.round(this.bt[i] * 10) / 10]);
     const enc = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
-    return { v: 2, bi: this.bi, xp: this.xp, plv: this.plv, bis, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
+    return { v: 2, bi: this.bi, cash: this.cash, keys: this.keys, xp: this.xp, plv: this.plv, bis, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
       stats: this.stats, mission: this.mission, ach: this.ach, daily: this.daily, won: this.won, weather: this.weather,
       kind: enc(this.kind), zone: enc(this.zone), lvl: enc(this.lvl), vari: enc(this.vari), bld: enc(this.bld), tree: enc(this.tree), own: Array.from(this.own).map((v, i) => v >= 0 && v !== i ? i - v : 0) };
   }
   load(d) {
     const dec = (s, a) => { const b = atob(s); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
     for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) if (d[k]) dec(d[k], this[k]);
-    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.bi = !!d.bi; this.xp = d.xp || 0; this.plv = d.plv || 1; if (d.bis) for (const [i, a, b] of d.bis) { this.tx[i] = a; this.bt[i] = b; } this.inv = d.inv || {}; this.queues = d.queues || {};
+    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.bi = !!d.bi; this.cash = d.cash ?? 50; this.keys = d.keys || 0; this.xp = d.xp || 0; this.plv = d.plv || 1; if (d.bis) for (const [i, a, b] of d.bis) { this.tx[i] = a; this.bt[i] = b; } this.inv = d.inv || {}; this.queues = d.queues || {};
     for (let i = 0; i < N * N; i++) { if (this.kind[i] === K.ROAD && !this.rlvl[i]) this.rlvl[i] = 1; if (this.kind[i] === K.BLD && !this.blvl[i]) this.blvl[i] = 1; }
     for (const k of ['money', 't', 'month', 'tax', 'happy', 'demand', 'hist', 'stats', 'mission', 'ach', 'daily', 'won']) if (d[k] !== undefined) this[k] = d[k];
     this.stats = Object.assign({ roads: 0, fires: 0, firesOut: 0, floods: 0, lvlUps: 0, taxSum: 0, parks: 0, servs: 0 }, this.stats);

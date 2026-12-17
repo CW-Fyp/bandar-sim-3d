@@ -152,7 +152,7 @@ function renderSub() {
     const z = [[1, 'Kediaman', '#43c45a', 'Rumah & pangsapuri'], [2, 'Perniagaan', '#3d8ff0', 'Kedai & pejabat'], [3, 'Industri', '#f2b134', 'Kilang & gudang'], [0, 'Nyahzon', '#9fb4c8', 'Buang zon kosong']];
     el.innerHTML = z.map(([k, n, c, d]) => `<button class="item ${tool.t === 'zone' && tool.zone === k ? 'on' : ''}" data-zone="${k}"><i style="background:${c}"></i><b>${n}</b><span>${k ? '$' + COST.zone + '/petak' : 'Percuma'}</span><em>${d}</em></button>`).join('');
   } else {
-    el.innerHTML = BKEYS.filter((k) => BLD[k].cat === openCat).map((k) => { const b = BLD[k], lock = b.unlock > G.sim.prog;
+    el.innerHTML = BKEYS.filter((k) => BLD[k].cat === openCat || (openCat === 'svc' && (BLD[k].cat === 'util' || BLD[k].cat === 'serv')) || (openCat === 'spc' && (BLD[k].cat === 'rec' || BLD[k].cat === 'mark'))).map((k) => { const b = BLD[k], lock = b.unlock > G.sim.prog;
       return `<button class="item ${lock ? 'lock' : ''} ${tool.key === k ? 'on' : ''}" data-key="${k}"><b>${b.n}</b><span>${lock ? (G.sim.bi ? 'Level ' + G.sim.lvFor(b.unlock) : 'Buka: ' + fmt(b.unlock) + ' org') : money(b.cost)}</span><em>${b.pw ? 'Letrik +' + b.pw : b.wt ? 'Air +' + b.wt : b.r ? 'Liputan ' + b.r + ' petak' : ''} · ${b.size}×${b.size}</em></button>`; }).join('');
   }
   el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; SFX.click();
@@ -557,7 +557,7 @@ function startGame(map, save, slot = {}, opts = {}) {
   document.body.classList.toggle('visiting', G.visit); $('visitBar').classList.toggle('hidden', !G.visit);
   if (!G.visit) { ST.lastMap = map.id; ST.lastSlot = G.slot.id; saveSet(ST); }
   if (!save && opts.sandbox) { G.sim.sandbox = true; G.sim.money = 999999999; }
-  if (!save && opts.bi) { G.sim.bi = true; G.sim.money = G.sim.sandbox ? G.sim.money : 8000; }
+  if (!save && opts.bi) { G.sim.bi = true; G.sim.stoCap = 30; G.sim.covDirty = true; G.sim.money = G.sim.sandbox ? G.sim.money : 25700; }
   $('hud').classList.remove('hidden'); setTool(null); openCat = null; renderSub(); setLayer(null); closeInfo(); setSpeed(1);
   cam.tx = cam.tz = 0; cam.tdist = 30; cam.tpitch = 0.9; cam.tyaw = 0.75; if (!save) { const c = N / 2; let best = null;
     for (let r = 0; r < 20 && !best; r++) for (let z = c - r; z <= c + r && !best; z++) for (let x = c - r; x <= c + r; x++) if (G.sim.buildable(z * N + x)) { best = [x, z]; break; } if (best) { cam.tx = best[0] - N / 2; cam.tz = best[1] - N / 2; } }
@@ -624,11 +624,32 @@ function checkGoals() {
   const d = s.daily; const claim = d && d.ids.some((id) => !d.done.includes(id) && dailyProg(DAILY[id].t) >= DAILY[id].v); $('goalDot').classList.toggle('hidden', !claim);
   const sig = BKEYS.filter((k) => BLD[k].unlock <= s.prog).length; if (openCat && sig !== G.unlockSig) renderSub(); G.unlockSig = sig;
 }
-let lastMoney = 0;
+let lastMoney = 0, biT = 0;
+function biHud(s) {
+  document.body.classList.toggle('bi', !!s.bi && !G.visit); if (!s.bi) return;
+  $('bRing').style.setProperty('--p', Math.min(100, s.xp / s.xpNeed() * 100)); $('bLv').textContent = s.plv;
+  $('bPop').textContent = fmt(s.pop); const hp = Math.round(s.happy); $('bHap').textContent = hp + '%'; $('bFace').textContent = hp > 85 ? '😄' : hp > 65 ? '🙂' : hp > 45 ? '😐' : '😠';
+  $('bHap').style.color = hp > 85 ? '#7ed321' : hp > 65 ? '#b8d92e' : hp > 45 ? '#f5a623' : '#ff6b6b';
+  const st = s.stored(), cp = s.stoCap; $('bSto').textContent = st + '/' + cp; $('bStoP').className = 'pill' + (st >= cp ? ' full' : st >= cp * 0.9 ? ' warn' : '');
+  $('bMoney').textContent = s.sandbox ? '∞' : fmt(Math.floor(s.money)); $('bCash').textContent = fmt(s.cash); $('bKeys').textContent = s.keys;
+  if (performance.now() - biT < 1000) return; biT = performance.now();
+  let res = 0, com = 0, fac = 0; for (let i = 0; i < N * N; i++) { if (s.kind[i] === K.ZONE && s.zone[i] === 1 && s.biReady(i)) res++; else if (s.kind[i] === K.BLD && s.own[i] === i) { const pk = s.prodKind(i); if (pk) { const n = s.readyCount(i); if (pk.prod === 'factory') fac += n; else com += n; } } }
+  const set = (d, n) => { const e = document.querySelector(`#bDock [data-d=${d}] .bdg`); e.textContent = n; e.classList.toggle('hidden', !n); }; set('res', res); set('com', com); set('fac', fac);
+  let rdy = 0; for (let i = 0; i < N * N; i++) if (s.kind[i] === K.ZONE && s.biReady(i)) rdy++; $('bbColN').textContent = rdy; $('bbColN').classList.toggle('hidden', !rdy);
+  const tips = advise(s, counts()).filter((t) => t.lv !== 'info').length; $('bbInN').textContent = tips; $('bbInN').classList.toggle('hidden', !tips);
+  for (const b of $('bDock').children) b.classList.toggle('on', (b.dataset.d === 'road' && (tool.t === 'road' || openCat === 'road')) || (b.dataset.d === 'res' && tool.t === 'zone' && tool.zone === 1) || (b.dataset.d === 'fac' && tool.t === 'zone' && tool.zone === 3) || (b.dataset.d === 'com' && openCat === 'prod') || (b.dataset.d === 'svc' && openCat === 'svc') || (b.dataset.d === 'spc' && openCat === 'spc'));
+}
+$('bDock').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; SFX.tab(); closeInfo(); const d = b.dataset.d;
+  if (d === 'road') pickCat('road'); else if (d === 'res') { openCat = null; renderSub(); setTool('zone', 1); toast('Zon Kediaman — seret untuk zon, kemudian ketik petak untuk Bina'); } else if (d === 'fac') { openCat = null; renderSub(); setTool('zone', 3); toast('Zon Industri — seret untuk zon, kemudian ketik petak untuk Bina'); } else pickCat(d === 'com' ? 'prod' : d); };
+$('bBadge').onclick = () => { SFX.click(); const s = G.sim; const nx = BKEYS.filter((k) => BLD[k].unlock <= s.plv * 450 + 50 && BLD[k].unlock > s.prog).map((k) => BLD[k].n); toast(`Level ${s.plv} — XP ${Math.floor(s.xp)}/${s.xpNeed()}` + (nx.length ? ' · Level depan: ' + nx.slice(0, 3).join(', ') : '')); };
+$('bbCol').onclick = () => { SFX.click(); const r = G.sim.biCollectAll(); if (!r.n) toast('Tiada cukai untuk dikutip lagi', 'bad'); };
+$('bbSet').onclick = () => { SFX.click(); $('bPause').click(); }; $('bbNb').onclick = () => { SFX.click(); openCities(); }; $('bbIn').onclick = () => { SFX.click(); openCity('tip'); };
+$('bStoP').onclick = () => { SFX.click(); openCity('stor'); }; $('bMoneyP').onclick = () => { SFX.click(); openBudget(); }; $('bCashP').onclick = () => toast('SimCash diperoleh daripada Pencapaian (Rumah Datuk Bandar — Fasa 4)');
 function updateHUD() {
   const s = G.sim; if (!s) return;
   let r = RANKS[0]; for (const x of RANKS) if (s.pop >= x.p) r = x;
   $('hRank').textContent = r.n; $('hDate').textContent = `${MONTHS[s.month % 12]} Tahun ${1 + Math.floor(s.month / 12)}`;
+  biHud(s);
   $('hBi').classList.toggle('hidden', !s.bi); if (s.bi) { $('hLv').textContent = s.plv; $('hXp').style.width = Math.min(100, s.xp / s.xpNeed() * 100) + '%'; }
   $('hMoney').textContent = s.sandbox ? '∞ Sandbox' : money(s.money); $('hPop').textContent = fmt(s.pop);
   const net = s.inc.total - s.exp.total; $('hDelta').textContent = s.month ? (net >= 0 ? '+' : '') + fmt(net) : ''; $('hDelta').className = 'delta ' + (net >= 0 ? 'up' : 'dn');

@@ -296,8 +296,23 @@ export class CityView {
 
   // ---------- Penyegerakan ----------
   syncAll() { this.initial = true; this.syncRoads(); this.netVer = this.sim.netVer; this.syncTrees(); this.syncZones(); this.syncSpecials(); for (let i = 0; i < N * N; i++) this.drawZoneTile(i); this.zov.t.needsUpdate = true; this.syncIcons(); this.initial = false; let t = 0; for (let i = 0; i < N * N; i++) if (this.sim.tree[i] && !this.sim.kind[i]) t += i; this.tsum = t; }
+  // Lebuh raya serantau di tepi kiri peta (Mod Pembina): papak jalan + kenderaan bergerak
+  makeHighway() {
+    const g = new THREE.Group(), X = -(N / 2) - 1.9, LEN = N + 40;
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, LEN), new THREE.MeshLambertMaterial({ color: 0x3f464e })); slab.position.set(X, 0.1, 0); slab.receiveShadow = true; g.add(slab);
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(4.2, 4, LEN), new THREE.MeshLambertMaterial({ color: 0x5c8f3a })); skirt.position.set(X, -2.1, 0); g.add(skirt);
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, LEN), new THREE.MeshBasicMaterial({ color: 0xf2c94c })); line.position.set(X, 0.37, 0); g.add(line);
+    for (const dx of [-1.55, 1.55]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, LEN), new THREE.MeshBasicMaterial({ color: 0xdfe6ea })); e.position.set(X + dx, 0.37, 0); g.add(e); }
+    const NC = 16, cars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.36, 1.1), new THREE.MeshLambertMaterial({ color: 0xffffff }), NC); const cols = [0xe74c3c, 0x3498db, 0xf1c40f, 0xecf0f1, 0x2ecc71, 0x9b59b6, 0xe67e22];
+    this.hwCars = []; for (let k = 0; k < NC; k++) { const dir = k % 2 ? 1 : -1; this.hwCars.push({ z: (k / NC) * LEN - LEN / 2, v: 5 + (k * 7 % 5), dir, x: X + dir * 0.6 }); cars.setColorAt(k, _c.setHex(cols[k % cols.length])); }
+    cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cars.frustumCulled = false; g.add(cars); this.hwMesh = cars; this.hwLen = LEN; this.hw = g; this.scene.add(g);
+  }
+  hwTick(dt) {
+    const L = this.hwLen; this.hwCars.forEach((c, k) => { c.z += c.v * c.dir * dt; if (c.z > L / 2) c.z -= L; else if (c.z < -L / 2) c.z += L; _p.set(c.x, 0.55, c.z); _q.identity(); _s.set(1, 1, 1); _m.compose(_p, _q, _s); this.hwMesh.setMatrixAt(k, _m); }); this.hwMesh.instanceMatrix.needsUpdate = true;
+  }
   update(dt, night, now) {
     this.time = now; this.night = night; const s = this.sim;
+    if (s.bi && !this.hw) this.makeHighway(); if (this.hw) { this.hw.visible = !!s.bi; if (s.bi) this.hwTick(dt); }
     if (s.dirty.size && now - this.lastSync > 0.2) {
       for (const i of s.dirty) this.drawZoneTile(i);
       this.zov.t.needsUpdate = true; s.dirty.clear(); this.lastSync = now;

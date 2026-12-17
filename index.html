@@ -53,7 +53,7 @@
   <div class="quick">
     <label class="sw"><input type="checkbox" id="qMusic"><span>Muzik</span></label>
     <label class="sw"><input type="checkbox" id="qSound"><span>Bunyi</span></label>
-    <span class="ver">v2.0</span>
+    <span class="ver">v2.1</span>
   </div>
 </section>
 
@@ -83,6 +83,33 @@
     <button class="ico" id="bBudget" title="Bajet & cukai"><svg><use href="#i-cash"/></svg></button>
     <button class="ico" id="bLayers" title="Lapisan data"><svg><use href="#i-layer"/></svg></button>
     <button class="ico" id="bPause" title="Menu"><svg><use href="#i-menu"/></svg></button>
+  </div>
+  <div id="biHud">
+    <button class="b-badge" id="bBadge" title="Level"><span class="ring" id="bRing"><b id="bLv">1</b></span></button>
+    <div class="b-left">
+      <button class="gl" id="bbSet" title="Tetapan & menu">🔧</button>
+      <button class="gl" id="bbNb" title="Jiran / bandar kawan">👥</button>
+      <button class="gl" id="bbCol" title="Kutip semua cukai">🪙<em id="bbColN" class="bdg hidden">0</em></button>
+      <button class="gl" id="bbIn" title="Peti masuk (tip penasihat)">✉<em id="bbInN" class="bdg hidden">0</em></button>
+    </div>
+    <div class="b-mid">
+      <div class="pill" id="bPopP"><span>👥</span><b id="bPop">0</b></div>
+      <button class="pill" id="bStoP" title="Stor bandar"><span>📦</span><b id="bSto">0/30</b></button>
+      <div class="pill hp" title="Kegembiraan"><span id="bFace">😊</span><b id="bHap">100%</b></div>
+    </div>
+    <div class="b-cur">
+      <div class="pill cur"><span>🪙</span><b id="bMoney">0</b><button id="bMoneyP">+</button></div>
+      <div class="pill cur"><span>💵</span><b id="bCash">0</b><button id="bCashP">+</button></div>
+      <div class="pill cur"><span>🗝</span><b id="bKeys">0</b></div>
+    </div>
+    <div class="b-dock" id="bDock">
+      <button data-d="road" title="Jalan"><svg><use href="#i-road"/></svg><em class="bdg hidden"></em></button>
+      <button data-d="res" title="Kediaman"><svg><use href="#i-zone"/></svg><em class="bdg hidden"></em></button>
+      <button data-d="com" title="Kedai & Perniagaan"><svg><use href="#i-mark"/></svg><em class="bdg hidden"></em></button>
+      <button data-d="fac" title="Kilang"><svg><use href="#i-util"/></svg><em class="bdg hidden"></em></button>
+      <button data-d="svc" title="Perkhidmatan"><svg><use href="#i-serv"/></svg><em class="bdg hidden"></em></button>
+      <button data-d="spc" title="Pengkhususan"><svg><use href="#i-rec"/></svg><em class="bdg hidden"></em></button>
+    </div>
   </div>
   <div id="goal" class="goal"><b id="gName"></b><span id="gHint"></span><div class="pbar"><i id="gBar"></i></div></div>
   <div id="layerTag" class="layertag hidden"></div>

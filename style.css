@@ -189,3 +189,38 @@ textarea.code{width:100%;min-height:90px;border-radius:10px;border:1px solid rgb
 
 #bCollectAll{padding:4px 10px;border-radius:8px;border:0;background:var(--acc);color:#1a1a1a;font:inherit;font-weight:700;font-size:13px;cursor:pointer}
 .stat.hidden{display:none}
+
+/* ===== Mod Pembina: HUD gaya mobile-sim ===== */
+#biHud{display:none}
+body.bi #biHud{display:block}
+body.bi #hud .top .stat,body.bi #hud .top .rci,body.bi #hud .top .spacer{display:none}
+body.bi #hud .top{left:50%;right:auto;transform:translateX(-50%);top:calc(74px + var(--sat));background:none;padding:0;gap:4px;width:auto;flex-wrap:nowrap}
+body.bi #hud .top .ico,body.bi #hud .top .speed button{background:rgba(215,240,250,.9);color:#1c3a52}
+body.bi #hud .top .ico svg,body.bi #hud .top .speed button svg{fill:#1c3a52;stroke:#1c3a52}
+body.bi #bPause{display:none}
+body.bi #cats{display:none}
+body.bi #goal{left:calc(66px + var(--sal));top:calc(8px + var(--sat));max-width:200px}
+body.bi .info{right:calc(70px + var(--sar))}
+.b-badge{position:absolute;left:calc(8px + var(--sal));top:calc(8px + var(--sat));width:56px;height:56px;border-radius:50%;border:0;background:none;padding:0;z-index:12;cursor:pointer}
+.b-badge .ring{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:conic-gradient(#ffd34d calc(var(--p,0)*1%),rgba(255,255,255,.25) 0);position:relative}
+.b-badge .ring::before{content:"";position:absolute;inset:5px;border-radius:50%;background:linear-gradient(#c2297a,#8c1657);border:3px solid #fff}
+.b-badge b{position:relative;color:#fff;font-size:22px;font-weight:800;text-shadow:0 1px 2px #0006}
+.b-left{position:absolute;left:calc(8px + var(--sal));top:calc(70px + var(--sat));display:flex;flex-direction:column;gap:6px;z-index:11}
+.gl{position:relative;width:44px;height:44px;border-radius:12px;border:2px solid #fff;background:rgba(215,240,250,.88);font-size:20px;line-height:1;box-shadow:0 2px 6px #0004;cursor:pointer}
+.bdg{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;border-radius:9px;background:#111;color:#fff;font:700 11px/18px sans-serif;text-align:center;padding:0 4px;font-style:normal}
+.b-mid{position:absolute;left:50%;top:calc(6px + var(--sat));transform:translateX(-50%);display:grid;grid-template-columns:auto auto;gap:4px;z-index:11}
+.pill{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;background:rgba(22,34,46,.75);color:#fff;border:0;font:700 14px/1 inherit;min-height:30px}
+.pill b{font-weight:800}
+.b-mid .hp{grid-column:1/3;justify-content:center}
+.pill.warn{background:rgba(200,120,10,.85)}.pill.full{background:rgba(200,40,40,.9)}
+.b-cur{position:absolute;right:calc(8px + var(--sar));top:calc(6px + var(--sat));display:flex;flex-direction:column;gap:4px;align-items:flex-end;z-index:11}
+.pill.cur{min-width:112px;justify-content:space-between;padding-right:4px}
+.pill.cur button{width:22px;height:22px;border-radius:50%;border:0;background:#43c45a;color:#fff;font-weight:800;cursor:pointer}
+.b-dock{position:absolute;right:calc(8px + var(--sar));top:calc(112px + var(--sat));display:flex;flex-direction:column;gap:7px;z-index:11}
+.b-dock button{position:relative;width:52px;height:52px;border-radius:14px;border:2px solid #fff;background:linear-gradient(#f4fbff,#bfe0f2);box-shadow:0 3px 8px #0005;cursor:pointer;display:grid;place-items:center}
+.b-dock button svg{width:30px;height:30px;fill:#1c3a52;stroke:#1c3a52}
+.b-dock button.on{background:linear-gradient(#ffe48a,#ffc23d)}
+@media(max-width:700px){.b-dock button{width:44px;height:44px}.b-dock button svg{width:26px;height:26px}.b-dock{top:calc(96px + var(--sat));gap:5px}.pill{font-size:12px;padding:3px 8px;min-height:26px}.pill.cur{min-width:96px}.gl{width:40px;height:40px}.b-badge{width:48px;height:48px}body.bi #hud .top{top:calc(102px + var(--sat))}body.bi #goal{display:none}}
+@media(max-height:480px){.b-dock{top:calc(84px + var(--sat));gap:3px}.b-dock button{width:38px;height:38px}.b-left{top:calc(60px + var(--sat));gap:3px}.gl{width:34px;height:34px;font-size:16px}.b-cur .pill{min-height:22px}}
+body.bi #sub{padding-right:62px}
+@media(max-height:480px){.b-dock{top:calc(96px + var(--sat))}.b-dock button{width:34px;height:34px}.b-dock button svg{width:22px;height:22px}body.bi #camBtns{left:calc(56px + var(--sal));top:calc(8px + var(--sat))}body.bi #goal{left:calc(100px + var(--sal))}}

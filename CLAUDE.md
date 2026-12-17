@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v2.0** (lihat v1.2–v2.0 di bawah).
+> Versi semasa: **v2.1** (lihat v1.2–v2.1 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -108,3 +108,14 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - `city.js`: ikon gelembung syiling (tertinggi bila siap ≥40% kapasiti) & ikon pembinaan (oren), ikon indeks 4 & 5.
 **Ujian:** t16 baru (bina → pemasa → cukai → kutip → naik taraf guna item → kutip semua → simpan/muat). Suite penuh t1–t16, t3 (3 saiz), t4 (2 orientasi) lulus tanpa ralat konsol. Pembetulan semasa ujian: lokasi ujian atas air; ikon syiling tersembunyi di dalam model bangunan & tersasar satu petak (tambah +0.5, tinggi ikut tahap).
 **Isu tertunggak v2.0:** kod kongsi BS2 tidak membawa `bi`/`tx`/`bt` (bandar Pembina yang dikongsi jadi mod zon); belum ada pasaran dagangan/permintaan penduduk bertanda, tiada kad "Ready for upgrade", tiada kawasan pengembangan berkunci, tiada bencana yang dilancarkan pemain; imbangan ekonomi belum disetel pada main sebenar; video Part 1 belum dikaji; video lain akan dikongsi pengguna.
+
+## v2.1 (2026-12-17) — FASA 1 daripada pelan 6 fasa (naik taraf repo sedia ada; dokumen: bedah siasat 14 video + Master Prompt + Phased Prompts)
+**Keputusan pengguna:** naik taraf PENUH repo ini (bukan projek baru), bina fasa demi fasa; INGATKAN pengguna untuk teruskan fasa seterusnya. Dokumen rujukan tidak dalam repo (di upload pengguna): `simcity-buildit-bedah-siasat.md`, `CLAUDE_BIG_PROMPT_SIMCITY_3D.md`, `CLAUDE_PHASED_BUILD_PROMPTS.md`. Nama/aset SimCity tidak disalin; mekanik & susun atur sahaja.
+**Pelan fasa (ikut dokumen):** F1 HUD+lebuh raya (SIAP) · F2 bangunan 6 tahap kediaman, kilang 4 tahap, stor, gelembung topi keledar/barang, tray pengeluaran, Lv1–14 data · F3 overlay "white-out" (kuasa/air/kumbahan/bomba/polis/taman/trafik), kebahagiaan & pengabaian (abandoned) · F4 6 penasihat, gelembung warga + barang khas, City Hall (cukai ikut kebahagiaan), Mayor's Mansion · F5 Trade Depot, Global Trade HQ (30 s), Daniel's City · F6 tutorial Lv1–3, audio, EN/BM, kelajuan 1x/5x/20x, kod simpan.
+**Fasa 1 (hanya dalam Mod Pembina, `body.bi`):**
+- HUD baru (`#biHud` dalam index.html, gaya dalam hujung style.css): lencana level magenta + cincin XP (klik = info XP & bangunan level depan), jalur kaca kiri (Tetapan, Jiran/Bandar kawan, Peti masuk = tip penasihat + lencana), pil tengah (penduduk, stor `x/30`, kegembiraan + emoji), timbunan mata wang kanan (Simoleons, SimCash, Kunci Emas), dok kanan 6 butang: Jalan, Kediaman (alat zon R), Kedai (sub-menu `prod`), Kilang (alat zon I), Perkhidmatan (`svc` = util+serv), Pengkhususan (`spc` = rec+mark). Lencana kiraan: cukai siap (kediaman), barang siap (kedai/kilang).
+- `main.js`: `biHud(s)` dalam `updateHUD`, `#bDock.onclick`; `renderSub` sokong `svc`/`spc`. Bar kategori lama (`#cats`) & statistik lama disembunyi dalam mod ini; jalur kelajuan/misi/bajet/lapisan dipindah ke tengah.
+- `sim.js`: `cash` (SimCash, mula 50) & `keys` (mula 0) disimpan; stor asas Mod Pembina = 30 (bukan 50); duit mula Mod Pembina = 25,700.
+- `city.js`: `makeHighway()/hwTick()` — lebuh raya serantau (papak + garis + 16 kereta instanced dua hala) di tepi kiri grid, hanya jika `sim.bi`.
+**Belum (jadual fasa lain / diketahui):** peluasan tanah berkunci + Dozer parts (F4), kamera 22°–72° tepat spek, orientasi jalan lebuh raya tiada simpang masuk ke jalan bandar (jalan pemain belum disambung dengan lebuh raya), tiada perhentian kereta di persimpangan, SimCash/Kunci belum digunakan, grid kekal 64×64 (spek 48×32), HUD tidak dipaparkan dalam mod zon klasik.
+**Ujian:** t17 baru (HUD pada 1280×720, 390×844, 844×390: dok 6 butang, sub-menu, peti masuk, lencana, stor, lebuh raya wujud) + suite penuh. Pembetulan semasa ujian: kelas `hidden` menyembunyikan HUD; Escape membuka menu; `stoCap` awal 50 (kini 30); jalur kelajuan bertindih mata wang di potret (dialih ke bawah); kamera +/- bertindih ikon kiri di landskap; dok bertindih sub-menu (padding kanan).
