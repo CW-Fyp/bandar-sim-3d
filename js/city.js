@@ -160,6 +160,11 @@ export class CityView {
         this.spec.set(a, g); this.root.add(g);
       }
       g.traverse((o) => { if (o.isMesh && !o.userData.nightGlow && o.material !== this.beaconMat) o.visible = true; });
+      const lv = s.blvl[a] || 1; // tahap bangunan: lebih besar + bintang emas di atas (nampak jelas bila naik taraf)
+      if (g.userData.lv !== lv) { g.userData.lv = lv; g.scale.setScalar(1 + 0.12 * (lv - 1)); if (g.userData.pips) { g.remove(g.userData.pips); g.userData.pips = null; }
+        if (lv > 1) { const pg = new THREE.Group(), box = new THREE.Box3().setFromObject(g.children[0]), top = (box.max.y - g.position.y) / g.scale.x + 0.22;
+          for (let q = 0; q < lv; q++) { const m = new THREE.Mesh(this.pipG ||= new THREE.OctahedronGeometry(0.1), this.pipMat ||= new THREE.MeshBasicMaterial({ color: '#ffcf33', toneMapped: false })); m.userData.shared = true; m.position.set((q - (lv - 1) / 2) * 0.28, top, 0); m.userData.pip = true; pg.add(m); }
+          g.add(pg); g.userData.pips = pg; } }
     }
     for (const a of [...this.spec.keys()]) if (!seen.has(a)) this.removeSpec(a);
   }
@@ -297,6 +302,7 @@ export class CityView {
     }
     if (s.netVer !== this.netVer) { this.netVer = s.netVer; this.syncRoads(); this.syncZones(); this.syncSpecials(); }
     if (this.anim.size) this.animTick();
+    for (const g of this.spec.values()) if (g.userData.pips) g.userData.pips.rotation.y += dt * 1.5;
     for (const r of this.rotors) { r.o.rotation.z += dt * r.sp; if (r.cab) r.cab.rotation.z = -r.o.rotation.z; }
     const blink = Math.sin(now * 4) > 0.3; this.beaconMat.color.setScalar(0).r = blink ? 1.4 : 0.15;
     this.lampHeadMat.color.setRGB(1, 0.95, 0.8).multiplyScalar(0.35 + night * 2.2);

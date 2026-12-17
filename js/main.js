@@ -5,7 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS, RLV, POLICIES, SPECS, SEASON_N, seasonOf, canUpgrade } from './data.js';
-import { advise } from './advisor.js';
+import { advise, stallWhy as stallWhy0 } from './advisor.js';
+const stallWhy = (z) => stallWhy0(G.sim, z);
 import { generateMap, buildTerrain, buildWater, buildSky, T } from './world.js';
 import { makeMaterials } from './models.js';
 import { Sim, K } from './sim.js';
@@ -207,7 +208,8 @@ function doUndo() {
   u.tiles.forEach((i, k) => { const r = u.rec[k]; TF.forEach((f, j) => (s[f][i] = r[j])); s.own[i] = r[TF.length]; s.fire[i] = r[TF.length + 1]; s.touch(i); });
   if (!s.sandbox) s.money += u.cost; s.netDirty = s.covDirty = s.utilDirty = true; SFX.click(); toast(`Dibuat asal${u.cost > 0 ? ' — ' + money(u.cost) + ' dipulangkan' : ''}`, 'good'); updateUndoBtn(); closeInfo();
 }
-function updateUndoBtn() { const b = $('bUndo'); const u = G.undo[G.undo.length - 1]; b.classList.toggle('hidden', !u || !G.playing || G.visit); if (u) b.textContent = '↶ Buat asal' + (u.cost > 0 ? ' · ' + money(u.cost) : ''); }
+function updateUndoBtn() { $('bUndo').classList.add('hidden'); } // butang terapung dibuang: Buat asal kini dalam panel maklumat (sebelah Naik taraf) & menu Bandar
+const undoBtn = () => { const u = G.undo[G.undo.length - 1]; return u && !G.visit ? `<button data-act="undo">↶ Buat asal${u.cost > 0 ? ' · ' + money(u.cost) : ''}</button>` : ''; };
 $('bUndo').onclick = doUndo;
 // Pengesahan: binaan hanya dikenakan kos selepas tekan Sahkan
 function setPending(p) {
@@ -297,12 +299,12 @@ function showInfo(i) {
   const env = `<div class="kv"><span>Nilai tanah</span><b>${pct(s.lv[a])}</b></div>${meter(s.lv[a], true)}<div class="kv" style="margin-top:6px"><span>Pencemaran</span><b>${pct(s.poll[a])}</b></div>${meter(s.poll[a])}<div class="kv" style="margin-top:6px"><span>Jenayah</span><b>${pct(s.crime[a])}</b></div>${meter(s.crime[a])}
     <div class="kv" style="margin-top:8px"><span>Polis</span><b>${pct(s.cov.police[a])}</b><span>Bomba</span><b>${pct(s.cov.fire[a])}</b><span>Kesihatan</span><b>${pct(s.cov.health[a])}</b><span>Pendidikan</span><b>${pct(s.cov.edu[a])}</b></div>`;
   if (k === K.ZONE) { const z = s.zone[a], l = s.lvl[a];
-    h = `<h4>${l ? ['', 'Rumah', 'Kedai', 'Kilang'][z] + ' tahap ' + l : 'Zon ' + ZNAME[z] + ' kosong'}</h4><div class="sub2">${l ? (z === 1 ? CAP[1][l] + ' penduduk' : CAP[z][l] + ' pekerjaan') : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : 'Menunggu permintaan untuk dibina'}</div>${chips}${env}`;
-    acts = `<button class="danger" data-act="bull">Roboh</button>`; }
+    h = `<h4>${l ? ['', 'Rumah', 'Kedai', 'Kilang'][z] + ' tahap ' + l : 'Zon ' + ZNAME[z] + ' kosong'}</h4><div class="sub2">${l ? (z === 1 ? CAP[1][l] + ' penduduk' : CAP[z][l] + ' pekerjaan') : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : stallWhy(z)}</div>${chips}${env}`;
+    acts = undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.BLD) { const key = BKEYS[s.bld[a] - 1], b = BLD[key];
     h = `<h4>${b.n}${canUpgrade(b) ? ' · Tahap ' + (s.blvl[a] || 1) : ''}</h4><div class="sub2">${b.d}</div>${chips}<div class="kv"><span>Penyelenggaraan</span><b>${money(b.up)}/bln</b>${b.pw ? `<span>Bekalan letrik</span><b>${fmt(b.pw * (key === 'wind' ? s.windBonus(a) : 1))}</b>` : ''}${b.wt ? `<span>Bekalan air</span><b>${fmt(b.wt)}</b>` : ''}${b.r ? `<span>Jejari liputan</span><b>${b.r} petak</b>` : ''}${b.jobs ? `<span>Pekerjaan</span><b>${b.jobs}</b>` : ''}</div>`;
-    acts = ubtn(a) + `<button class="danger" data-act="bull">Roboh</button>`; }
-  else if (k === K.ROAD) { const rl = s.rlvl[a] || 1; h = `<h4>${s.terr[a] === T.WATER ? 'Jambatan' : RLV[rl].n} · T${rl}</h4><div class="sub2">Kesesakan: ${pct(s.traf[a] * 1.6 / RLV[rl].cap)}</div>${meter(s.traf[a] * 1.6 / RLV[rl].cap)}`; acts = (rl < 3 ? `<button data-act="rup">Naik taraf T${rl + 1} · ${money((s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl + 1] - (s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl])}</button>` : '') + `<button class="danger" data-act="bull">Roboh</button>`; }
+    acts = ubtn(a) + undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
+  else if (k === K.ROAD) { const rl = s.rlvl[a] || 1; h = `<h4>${s.terr[a] === T.WATER ? 'Jambatan' : RLV[rl].n} · T${rl}</h4><div class="sub2">Kesesakan: ${pct(s.traf[a] * 1.6 / RLV[rl].cap)}</div>${meter(s.traf[a] * 1.6 / RLV[rl].cap)}`; acts = (rl < 3 ? `<button data-act="rup">Naik taraf T${rl + 1} · ${money((s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl + 1] - (s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl])}</button>` : '') + undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.RUBBLE) h = `<h4>Runtuhan</h4><div class="sub2">Bangunan terbakar. Akan dibersihkan sendiri.</div>`;
   else { h = `<h4>${['Tanah lapang', 'Air', 'Bukit', 'Pantai pasir'][s.terr[a]]}</h4><div class="sub2">${s.tree[a] ? 'Ada pokok (dibersihkan bila dibina, $' + COST.tree + ').' : s.buildable(a) ? 'Boleh dibina.' : s.terr[a] === T.WATER ? 'Hanya jambatan boleh dibina.' : 'Tidak boleh dibina.'}</div>${s.buildable(a) ? env : ''}`; }
   if (s.fire[a] > 0) { h = `<div class="chips"><span class="chip no">SEDANG TERBAKAR</span></div>` + h; acts = `<button class="fire" data-act="fire">Padam api ($300)</button>` + acts; }
@@ -312,7 +314,7 @@ function showInfo(i) {
   else G.view.showTiles([a], '#ffffff');
 }
 $('info').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b || performance.now() - (G.infoAt || 0) < 300) return; const s = G.sim, act = b.dataset.act; SFX.click();
-  if (act === 'x') return closeInfo(); if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
+  if (act === 'x') return closeInfo(); if (act === 'undo') { const keep = infoI; doUndo(); if (G.sim.kind[keep] !== K.EMPTY) showInfo(keep); return; } if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
 function closeInfo() { infoI = -1; $('info').classList.add('hidden'); if (G.view && !drag) G.view.showTiles([], '#fff'); }
 
 // ---------- Penasihat, dasar & pengkhususan ----------
@@ -321,8 +323,8 @@ function openCity(tab = 'tip') {
   if (tab === 'tip') body = advise(s, counts()).map((t) => `<div class="tip ${t.lv}"><div><b>${t.t}</b><span>${t.h}</span></div></div>`).join('');
   if (tab === 'dasar') body = `<p>Dasar menambah kos bulanan tetapi memberi kesan. Hidupkan yang berbaloi.</p>` + Object.entries(POLICIES).map(([k, p]) => `<div class="pol"><div class="grow"><b>${p.n}</b><small>${p.d} · ${money(p.up)}/bln</small></div><button data-pol="${k}" class="${s.policies[k] ? 'on' : ''}">${s.policies[k] ? 'ON' : 'OFF'}</button></div>`).join('')
     + `<h3>Mod Sandbox</h3><div class="pol"><div class="grow"><b>Duit tak terhad</b><small>Sesuai untuk mencuba. Pencapaian misi kewangan tidak bermakna.</small></div><button data-sand="1" class="${s.sandbox ? 'on' : ''}">${s.sandbox ? 'ON' : 'OFF'}</button></div>`;
-  if (tab === 'spec') body = `<p>Pilih satu pengkhususan bagi bandar anda (tidak boleh ditukar selepas dipilih).</p>` + Object.entries(SPECS).map(([k, p]) => { const need = k === 'tech' ? 5000 : 2000, lock = s.pop < need;
-    return `<div class="pol"><div class="grow"><b>${p.n}${s.spec === k ? ' ✓' : ''}</b><small>${p.d} · ${money(p.cost)}${lock ? ' · dibuka ' + fmt(need) + ' penduduk' : ''}</small></div><button data-spec="${k}" ${s.spec || lock ? 'disabled' : ''}>${s.spec === k ? 'Dipilih' : 'Pilih'}</button></div>`; }).join('');
+  if (tab === 'spec') body = `<p>Pilih satu pengkhususan bagi bandar anda (boleh ditukar bila-bila masa; kos pengkhususan baru dikenakan).</p>` + Object.entries(SPECS).map(([k, p]) => { const need = k === 'tech' ? 5000 : 2000, lock = s.pop < need;
+    return `<div class="pol"><div class="grow"><b>${p.n}${s.spec === k ? ' ✓' : ''}</b><small>${p.d} · ${money(p.cost)}${lock ? ' · dibuka ' + fmt(need) + ' penduduk' : ''}</small></div><button data-spec="${k}" ${s.spec === k || lock ? 'disabled' : ''}>${s.spec === k ? 'Dipilih' : s.spec ? 'Tukar' : 'Pilih'}</button></div>`; }).join('');
   openPanel(`<h2>Bandar</h2><div class="tabs">${[['tip', 'Penasihat'], ['dasar', 'Dasar'], ['spec', 'Pengkhususan']].map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}<div class="row end"><button class="primary" data-close>Tutup</button></div>`);
   $('panelBody').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) { SFX.tab(); openCity(t.dataset.tab); return; }
     const pl = e.target.closest('[data-pol]'); if (pl) { SFX.click(); s.setPolicy(pl.dataset.pol, !s.policies[pl.dataset.pol]); s.covDirty = true; openCity('dasar'); return; }
@@ -456,7 +458,7 @@ function openCities(msg = '') {
   const slots = listSlots(), fr = listFriends(); const inGame = G.playing && !G.visit;
   openPanel(`<h2>Bandar saya</h2>${msg ? `<p>${msg}</p>` : ''}${inGame ? `<div class="slot"><b>Sedang dimain: ${esc(G.slot.name)}</b><div class="btns"><button data-do="shareNow">Kongsi bandar ini</button><button data-do="saveNow">Simpan sekarang</button></div></div>` : ''}
     ${slots.length ? slots.map((x) => { const m = MAPS.find((q) => q.id === x.mapId); return `<div class="slot"><b>${esc(x.name)}</b><small>${m ? m.n : x.mapId} · ${fmt(x.pop)} penduduk · Tahun ${1 + Math.floor(x.month / 12)}${x.sandbox ? ' · Sandbox' : ''} · ${fmtDate(x.savedAt)}</small><div class="btns"><button class="primary" data-slot="${x.id}" data-do="play">Main</button><button data-slot="${x.id}" data-do="share">Kongsi</button><button data-slot="${x.id}" data-do="rename">Nama</button><button data-slot="${x.id}" data-do="del">Padam</button></div></div>`; }).join('') : '<p>Belum ada bandar disimpan. Tekan "Bandar baru" untuk mula. Setiap bandar mendapat slot sendiri, jadi anda boleh ada banyak bandar pada peta yang sama.</p>'}
-    <h3>Kawan</h3><p style="font-size:12.5px">Kongsi bandar sebagai kod (WhatsApp/Telegram) atau fail. Kawan tampal kod di sini untuk <b>melawat</b> bandar anda (lihat sahaja, tidak boleh ubah). Ini syot kilat — bukan dalam talian masa nyata.</p>
+    <h3>Lawat bandar kawan</h3><ol style="font-size:13px;margin:6px 0 10px 18px;line-height:1.5"><li>Kawan buka bandarnya → <b>Kongsi</b> → tekan <b>Hantar fail</b> (disyorkan) atau salin kod.</li><li>Anda: tekan <b>Import fail</b>, atau tampal kod di kotak bawah → <b>Lawat terus</b>.</li><li>Anda boleh jalan-jalan dalam bandarnya (lihat sahaja, tak boleh ubah). Tekan <b>Simpan salinan</b> kalau mahu simpan.</li></ol><p style="font-size:12px;opacity:.8">Ini salinan bandar pada masa dikongsi, bukan main serentak dalam talian.</p>
     ${fr.map((f) => `<div class="slot"><b>${esc(f.name)}</b><div class="btns"><button class="primary" data-f="${esc(f.name)}" data-do="visit">Lawat</button><button data-f="${esc(f.name)}" data-do="funf">Buang</button></div></div>`).join('')}
     <input type="text" id="fName" placeholder="Nama kawan" maxlength="20"><textarea class="code" id="fCode" placeholder="Tampal kod bandar kawan (bermula BS1.…)"></textarea>
     <div class="row end"><button data-do="import">Import fail</button><button data-do="addF">Tambah kawan</button><button data-do="visitCode">Lawat terus</button><button class="primary" data-close>Tutup</button></div>`);
@@ -478,12 +480,15 @@ function openCities(msg = '') {
 }
 $('impFile').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const t = await f.text(); const d = await decodeCity(t); startVisit(d, d.owner || f.name.replace(/\.\w+$/, '')); } catch (err) { toast(err.message || 'Fail tidak sah', 'bad'); } };
 async function shareCity(d, name) {
-  const code = await encodeCity(d, ST.friendName || name); const text = `Lawat bandar "${name}" saya di Bandar Sim 3D! Tampal kod ini di Bandar saya → Kawan → Lawat terus:\n${code}`;
-  openPanel(`<h2>Kongsi "${esc(name)}"</h2><p>Hantar kod ini kepada kawan (${fmt(code.length)} aksara). Mereka tampal di <b>Bandar saya → Kawan</b>.</p><textarea class="code" id="shareCode" readonly>${code}</textarea>
-    <div class="row end"><button id="shCopy">Salin kod</button>${navigator.share ? '<button id="shSend">Hantar…</button>' : ''}<button id="shFile">Muat turun fail</button><button class="primary" data-close>Tutup</button></div>`);
+  d = Object.assign({}, d, { name }); const code = await encodeCity(d, ST.friendName || name), fname = (name.replace(/[^\w -]/g, '').trim() || 'bandar') + '.bandar.txt';
+  const file = new File([code], fname, { type: 'text/plain' }), canFile = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  openPanel(`<h2>Kongsi "${esc(name)}"</h2><p>Cara paling mudah: tekan <b>Hantar fail</b>, pilih WhatsApp/Telegram. Kawan buka game → Bandar saya → <b>Import fail</b> → pilih fail itu.</p>
+    <div class="row end"><button class="primary" id="shFile">${canFile ? 'Hantar fail' : 'Muat turun fail'}</button></div>
+    <details style="margin-top:10px"><summary>Atau guna kod teks (${fmt(code.length)} aksara — panjang)</summary><textarea class="code" id="shareCode" readonly>${code}</textarea><div class="row end"><button id="shCopy">Salin kod</button></div></details>
+    <div class="row end"><button data-close>Tutup</button></div>`);
   $('shCopy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('Kod disalin', 'good'); } catch (e) { $('shareCode').select(); document.execCommand('copy'); toast('Kod disalin', 'good'); } };
-  if ($('shSend')) $('shSend').onclick = () => navigator.share({ title: 'Bandar Sim 3D', text }).catch(() => { });
-  $('shFile').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = name.replace(/[^\w -]/g, '') + '.bandar'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  $('shFile').onclick = async () => { if (canFile) { try { await navigator.share({ files: [file], title: 'Bandar Sim 3D', text: `Lawat bandar "${name}" saya di Bandar Sim 3D` }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type: 'text/plain' })); a.download = fname; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Fail dimuat turun', 'good'); };
 }
 function startVisit(d, who) {
   const m = MAPS.find((q) => q.id === d.map); if (!m) throw new Error('Peta tidak dikenali');
@@ -528,7 +533,15 @@ function startGame(map, save, slot = {}, opts = {}) {
   if (!save) setTimeout(() => toast('Selamat datang, Datuk Bandar! Mula dengan membina jalan.', 'good'), 400);
   if (save && save.cam) { cam.tx = save.cam.x; cam.tz = save.cam.z; cam.tdist = save.cam.d; cam.tyaw = save.cam.y; cam.tpitch = save.cam.p; }
   G.tod = save && save.tod !== undefined ? save.tod : 0.31;
+  if (save && !G.visit && save.savedAt) offlineCatchUp(G.sim, save.savedAt);
   G.saveT = 0; updateHUD(); checkGoals(); updateUndoBtn(); if (!save && G.slot.id) doSave();
+}
+// Kemajuan luar talian: bandar terus membangun semasa anda tiada (1 jam sebenar ≈ 18 bulan permainan, maks 60 bulan; tanpa bencana)
+function offlineCatchUp(sm, savedAt) {
+  const away = (Date.now() - savedAt) / 1000; if (away < 120 || sm.sandbox === undefined) return; const gs = Math.min(away * 0.05, 600), p0 = sm.pop, m0 = sm.money, mo0 = sm.month;
+  sm.disasters = false; sm.weather = 'clear'; sm.storm = false; sm.wT = 1e9; for (let t = 0; t < gs; t += 0.5) sm.step(0.5);
+  sm.disasters = ST.disasters; sm.wT = 20; sm.events.length = 0; sm.dirty.forEach((i) => i); sm.netDirty = true; sm.covDirty = true; sm.utilDirty = true;
+  const dm = sm.month - mo0, hrs = away / 3600; if (dm > 0) setTimeout(() => toast(`Semasa anda tiada (${hrs >= 1 ? hrs.toFixed(1) + ' jam' : Math.round(away / 60) + ' minit'}): ${dm} bulan berlalu, penduduk ${sm.pop >= p0 ? '+' : ''}${fmt(sm.pop - p0)}, duit ${sm.money - m0 >= 0 ? '+' : ''}${money(sm.money - m0)}`, 'good'), 900);
 }
 function goMenu() { if (G.playing && !G.visit) doSave(); G.playing = false; G.visit = false; document.body.classList.remove('visiting'); $('visitBar').classList.add('hidden'); endPhoto();  $('hud').classList.add('hidden'); closeInfo(); loadWorld(MAPS[0], null, true); show('menu'); refreshMenu(); }
 function refreshMenu() { const id = lastSlotId(), l = listSlots().find((x) => x.id === id); $('bContinue').classList.toggle('hidden', !l); if (l) $('bContinue').textContent = `Sambung: ${l.name}`; }
@@ -557,6 +570,12 @@ function counts() {
   for (let i = 0; i < N * N; i++) { if (s.kind[i] === K.ZONE) c['z' + s.zone[i]]++; if (s.kind[i] === K.BLD && s.own[i] === i) { const k = BKEYS[s.bld[i] - 1]; c[k] = (c[k] || 0) + 1; } }
   G.counts = c; return c;
 }
+// Pemberitahu bila penduduk terhenti padahal ada zon rumah kosong (sebab ditunjuk jelas)
+let stallPop = -1, stallMonth = 0, stallToastAt = -99;
+function stallCheck() { const sm = G.sim; if (G.visit || !sm || sm.month - stallMonth < 4) return; stallMonth = sm.month;
+  const moved = stallPop < 0 || Math.abs(sm.pop - stallPop) > Math.max(30, sm.pop * 0.01); stallPop = sm.pop; if (moved || sm.month - stallToastAt < 24 || sm.pop < 500) return;
+  let empty = 0; for (let i = 0; i < N * N; i++) if (sm.kind[i] === K.ZONE && sm.zone[i] === 1 && !sm.lvl[i]) empty++; if (empty < 6) return;
+  const why = stallWhy(1); if (/^Menunggu/.test(why)) return; stallToastAt = sm.month; toast('Penduduk terhenti: ' + why, 'bad'); }
 function checkGoals() {
   const s = G.sim; counts();
   const m = MISSIONS[s.mission];
@@ -638,7 +657,7 @@ function frame(now) {
   if (G.snap) { G.snap = false; canvas.toBlob((b) => { if (!b) return; const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bandar-sim-' + Date.now() + '.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('Gambar disimpan', 'good'); }, 'image/png'); }
   if (G.playing) {
     hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); }
-    goalT += dt; if (goalT > 1) { goalT = 0; checkGoals(); }
+    goalT += dt; if (goalT > 1) { goalT = 0; checkGoals(); stallCheck(); }
     G.saveT = (G.saveT || 0) + dt; if (G.saveT > 30) { G.saveT = 0; doSave(); }
   }
   fpsT += dt; fpsN++; if (fpsT >= 1) { const fps = fpsN / fpsT; G.fps = fps; fpsT = 0; fpsN = 0;

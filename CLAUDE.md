@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v1.2** (lihat bahagian v1.2 di bawah).
+> Versi semasa: **v1.3** (lihat v1.2 & v1.3 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -74,3 +74,13 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 **Keputusan:** N kekal 64 (peta lebih besar perlu refaktor data.js/world/sim); `models/pack.json` tidak berubah; cache SW `bandar-sim-v3`.
 **Ujian (v1.2):** t1–t11 + t4 (potret & landskap) + t3 (3 saiz) semua lulus, tiada ralat konsol. Pembetulan: submenu jalan menutup kanvas; tag alat terlalu panjang; slot tiada id; butang Undo menutup seret di landskap.
 **Isu tertunggak v1.2:** FPS phone sebenar belum diuji; bas tidak bergerak (hanya liputan perhentian); tiada bulatan/jalan melengkung; pejalan kaki rekaan kod (bukan model kit); bangunan khas/pokok masih gaya kod; kawan masa nyata perlu pelayan; peta lebih besar belum dibuat.
+
+## v1.3 (2026-12-17) — maklum balas kawan pengguna
+- **Naik taraf kini nampak:** bangunan khas membesar 12%/tahap + bintang emas berputar di atas (city.js syncSpecials, `userData.lv/pips`).
+- **Buat asal** dialih dari butang terapung ke panel maklumat (sebelah Naik taraf/Roboh); juga dalam menu Bandar & Ctrl+Z. `#bUndo` sentiasa tersembunyi.
+- **Penduduk terhenti:** punca biasa = permintaan R ≈ 0 kerana pekerjaan < pekerja. Panel zon kosong kini terang-terangan beri sebab (`stallWhy` dalam advisor.js) + toast "Penduduk terhenti: …" (stallCheck, setiap 4 bulan, ada ≥6 zon R kosong).
+- **Pengkhususan boleh ditukar** (bayar kos yang baru). **Panel (.sheet) legap** supaya butang bawah tak tembus; toast di bawah panel (z-index 15 < 20).
+- **Kod kongsi BS2** (binari + gzip, tanpa `vari`/tree/hist): ~1.5K aksara untuk 5,000 penduduk (dulu ~7K). UI kongsi: "Hantar fail" (Web Share dengan fail .bandar.txt) utama, kod teks dalam `<details>`. Panel Kawan diterangkan 3 langkah.
+- **Pepijat slot berganda dibetulkan:** migrasi simpanan lama mengulang kunci kerana indeks localStorage berubah semasa gelung → kini kumpul kunci dahulu; `dedupe()` buang salinan serupa sekali.
+- **Kemajuan luar talian** (`offlineCatchUp` dalam main.js): bila sambung, masa berlalu disimulasi — 1 jam sebenar ≈ 18 bulan permainan, maks 60 bulan, tanpa bencana/cuaca buruk; toast ringkasan. Pelayar tak boleh jalan bila ditutup, jadi ini cara sahaja.
+- Ujian baru: t12 (naik taraf visual, undo panel, BS2 roundtrip, migrasi), t13 (saiz kod bandar besar), t14 (luar talian). Semua suite lulus.

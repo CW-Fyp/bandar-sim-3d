@@ -47,3 +47,18 @@ export function advise(s, c) {
   if (!tips.length) add('info', 'Bandar sihat', 'Teruskan: tambah zon, taman dan perkhidmatan, atau cuba pengkhususan bandar di Dasar.');
   const ord = { bad: 0, warn: 1, info: 2 }; tips.sort((a, b) => ord[a.lv] - ord[b.lv]); return tips;
 }
+
+// Sebab zon kosong tidak dibina (permintaan rendah) — ditunjuk dalam panel petak & toast
+export function stallWhy(s, z) {
+  const d = z === 1 ? s.demand.r : z === 2 ? s.demand.c : s.demand.i;
+  if (d > 0.02) return 'Menunggu giliran dibina (permintaan ada)';
+  const workers = Math.round(s.pop * 0.55), jobs = s.jobsC + s.jobsI + s.jobsS;
+  if (z === 1) {
+    if (jobs < workers) return `Tiada penduduk baru kerana KEKURANGAN PEKERJAAN (${jobs} kerja untuk ${workers} pekerja). Zonkan lebih Perniagaan/Industri.`;
+    if (s.happy < 45) return 'Penduduk tidak mahu masuk: kegembiraan rendah. Tambah polis/bomba/klinik/taman atau turunkan cukai.';
+    if (s.tax.r > 11) return 'Cukai rumah terlalu tinggi, penduduk tidak mahu masuk. Turunkan di Bajet.';
+    return 'Permintaan rumah rendah buat masa ini.';
+  }
+  if (s.pop < 1) return 'Perlu penduduk dahulu.';
+  return z === 2 ? 'Kedai cukup untuk bilangan penduduk. Tambah rumah dahulu.' : 'Kilang cukup untuk bilangan penduduk. Tambah rumah dahulu.';
+}

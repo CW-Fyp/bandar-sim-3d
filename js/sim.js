@@ -98,7 +98,7 @@ export class Sim {
   upgradeInfo(i) { const a = this.kind[i] === K.BLD ? this.own[i] : -1; if (a < 0) return null; const key = BKEYS[this.bld[a] - 1], b = BLD[key]; if (!canUpgrade(b)) return null; const lv = this.blvl[a] || 1; return { a, key, lv, max: lv >= 3, cost: lv >= 3 ? 0 : upgCost(b, lv) }; }
   upgradeBld(i) { const u = this.upgradeInfo(i); if (!u || u.max) return false; if (!this.spend(u.cost)) return false; this.blvl[u.a] = u.lv + 1; this.covDirty = true; this.utilDirty = true; this.touch(u.a); this.emit('placed', { key: u.key }); return true; }
   setPolicy(k, on) { if (on) this.policies[k] = 1; else delete this.policies[k]; }
-  setSpec(k) { if (this.spec || !SPECS[k]) return false; if (!this.spend(SPECS[k].cost)) return false; this.spec = k; this.covDirty = true; return true; }
+  setSpec(k) { if (k === null || k === '') { this.spec = null; this.covDirty = true; return true; } if (this.spec === k || !SPECS[k]) return false; if (!this.spend(SPECS[k].cost)) return false; this.spec = k; this.covDirty = true; return true; } // boleh tukar bila-bila masa (bayar kos pengkhususan baru)
   place(key, x, z) {
     const err = this.canPlace(key, x, z); if (err) { this.emit('toast', { msg: err, bad: true }); return false; }
     if (!this.spend(BLD[key].cost)) return false;
@@ -350,7 +350,7 @@ export class Sim {
   }
   load(d) {
     const dec = (s, a) => { const b = atob(s); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
-    for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) dec(d[k], this[k]);
+    for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) if (d[k]) dec(d[k], this[k]);
     if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox;
     for (let i = 0; i < N * N; i++) { if (this.kind[i] === K.ROAD && !this.rlvl[i]) this.rlvl[i] = 1; if (this.kind[i] === K.BLD && !this.blvl[i]) this.blvl[i] = 1; }
     for (const k of ['money', 't', 'month', 'tax', 'happy', 'demand', 'hist', 'stats', 'mission', 'ach', 'daily', 'won']) if (d[k] !== undefined) this[k] = d[k];
