@@ -46,10 +46,16 @@ export const BLD = {
   busstop:{ n: 'Perhentian Bas', cat: 'serv', cost: 800, up: 25, size: 1, r: 7, jobs: 2, unlock: 800, d: 'Bas awam berhenti di sini. Kurangkan kesesakan & naikkan kegembiraan.' },
   dump:   { n: 'Tapak Pelupusan', cat: 'util', cost: 3500, up: 80, size: 2, r: 12, jobs: 12, unlock: 500, garb: true, d: 'Kutip sampah sekitar. Sedikit bau (nilai tanah turun dekat).' },
   recycle:{ n: 'Pusat Kitar Semula', cat: 'util', cost: 9000, up: 160, size: 2, r: 15, jobs: 30, unlock: 3000, garb: true, d: 'Kutip & kitar semula sampah. Liputan lebih besar, bersih.' },
+  // Tambahan v1.4 (rantaian pengeluaran gaya BuildIt + kumbahan; di hujung supaya simpanan lama kekal sah)
+  sewage: { n: 'Loji Kumbahan', cat: 'util', cost: 7000, up: 140, size: 2, r: 14, jobs: 20, unlock: 700, sew: true, d: 'Rawat kumbahan sekitar. Tanpa loji, kegembiraan & nilai tanah turun bila bandar membesar.' },
+  factory:{ n: 'Kilang Bahan Mentah', cat: 'prod', cost: 4000, up: 90, size: 2, jobs: 25, unlock: 400, prod: 'factory', slots: 3, d: 'Hasilkan besi, kayu, plastik, benih, mineral. Tiada kos bahan. Sedikit pencemaran.' },
+  supplies:{ n: 'Kedai Bekalan', cat: 'prod', cost: 6000, up: 120, size: 1, jobs: 10, unlock: 600, prod: 'store1', slots: 3, d: 'Buat paku, papan & bata daripada bahan mentah. Perlu letrik & air.' },
+  hardware:{ n: 'Kedai Perkakasan', cat: 'prod', cost: 7500, up: 140, size: 1, jobs: 10, unlock: 800, prod: 'store2', slots: 3, d: 'Buat tukul & pita. Perlu letrik & air.' },
+  depot:  { n: 'Gudang', cat: 'prod', cost: 5000, up: 100, size: 2, jobs: 8, unlock: 500, store: 40, d: 'Tambah 40 kapasiti stor bahan.' },
 };
 export const BKEYS = Object.keys(BLD);
 // Bangunan yang boleh dinaik taraf (tahap 1→3): liputan/bekalan lebih besar
-export const canUpgrade = (b) => b.cat === 'serv' || b.pw || b.wt || b.garb;
+export const canUpgrade = (b) => b.cat === 'serv' || b.pw || b.wt || b.garb || b.sew;
 export const upgCost = (b, lv) => Math.round(b.cost * 0.7 * lv);
 
 // Dasar bandar (dipilih di panel Dasar). up = kos sebulan.
@@ -154,3 +160,20 @@ export const DEFAULT_KEYS = {
 };
 
 export const MONTHS = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+
+// ---- Rantaian pengeluaran (gaya SimCity BuildIt): kilang -> bahan mentah -> kedai -> barang binaan ----
+export const ITEMS = {
+  besi:   { n: 'Besi', ic: '🔩', raw: true, time: 10, price: 10, make: 'factory' },
+  kayu:   { n: 'Kayu', ic: '🪵', raw: true, time: 18, price: 20, make: 'factory' },
+  plastik:{ n: 'Plastik', ic: '🧴', raw: true, time: 28, price: 25, make: 'factory' },
+  benih:  { n: 'Benih', ic: '🌱', raw: true, time: 35, price: 30, make: 'factory' },
+  mineral:{ n: 'Mineral', ic: '⛏️', raw: true, time: 45, price: 40, make: 'factory' },
+  paku:   { n: 'Paku', ic: '📌', time: 15, price: 80, req: { besi: 2 }, make: 'store1' },
+  papan:  { n: 'Papan', ic: '📏', time: 25, price: 120, req: { kayu: 2 }, make: 'store1' },
+  bata:   { n: 'Bata', ic: '🧱', time: 35, price: 190, req: { mineral: 2 }, make: 'store1' },
+  tukul:  { n: 'Tukul', ic: '🔨', time: 22, price: 90, req: { besi: 1, kayu: 1 }, make: 'store2' },
+  pita:   { n: 'Pita ukur', ic: '📐', time: 30, price: 110, req: { besi: 1, plastik: 1 }, make: 'store2' },
+};
+export const STORE_BASE = 50;
+// Naik taraf bangunan: guna bahan (jika ada) untuk kos separuh
+export const UPG_ITEMS = { 2: { paku: 2, papan: 2 }, 3: { bata: 2, pita: 2 } };

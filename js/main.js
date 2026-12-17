@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ITEMS } from './data.js';
 import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS, RLV, POLICIES, SPECS, SEASON_N, seasonOf, canUpgrade } from './data.js';
 import { advise, stallWhy as stallWhy0 } from './advisor.js';
 const stallWhy = (z) => stallWhy0(G.sim, z);
@@ -124,7 +125,7 @@ function camAct(a, amt = 1) {
 const tool = { t: null, zone: 0, key: null, rl: 1 };
 const CATS = [
   { id: 'view', n: 'Lihat', ic: 'i-view' }, { id: 'road', n: 'Jalan', ic: 'i-road' }, { id: 'zone', n: 'Zon', ic: 'i-zone' },
-  { id: 'util', n: 'Utiliti', ic: 'i-util' }, { id: 'serv', n: 'Awam', ic: 'i-serv' }, { id: 'rec', n: 'Taman', ic: 'i-rec' }, { id: 'mark', n: 'Mercu', ic: 'i-mark' }, { id: 'bull', n: 'Roboh', ic: 'i-bull' }, { id: 'city', n: 'Bandar', ic: 'i-goal' },
+  { id: 'util', n: 'Utiliti', ic: 'i-util' }, { id: 'prod', n: 'Kilang', ic: 'i-zone' }, { id: 'serv', n: 'Awam', ic: 'i-serv' }, { id: 'rec', n: 'Taman', ic: 'i-rec' }, { id: 'mark', n: 'Mercu', ic: 'i-mark' }, { id: 'bull', n: 'Roboh', ic: 'i-bull' }, { id: 'city', n: 'Bandar', ic: 'i-goal' },
 ];
 let openCat = null;
 function buildCats() {
@@ -294,7 +295,7 @@ function meter(v, good) { const c = good ? (v > 0.6 ? '#43c45a' : v > 0.3 ? '#f2
 function showInfo(i) {
   const s = G.sim; infoI = i; let a = i; if (s.kind[i] === K.BLD) a = s.own[i];
   const k = s.kind[a], conn = s.connT && s.connT[a] >= 0; let h = '', acts = '';
-  const ubtn = (q) => { const u = s.upgradeInfo(q); return u ? (u.max ? '<button disabled>Tahap maksimum</button>' : `<button data-act="upg">Naik taraf ke T${u.lv + 1} · ${money(u.cost)}</button>`) : ''; };
+  const ubtn = (q) => { const u = s.upgradeInfo(q); return u ? (u.max ? '<button disabled>Tahap maksimum</button>' : `<button data-act="upg">Naik taraf ke T${u.lv + 1} · ${u.use ? money(Math.round(u.cost / 2)) + ' + ' + Object.entries(u.use).map(([k, n]) => n + ' ' + ITEMS[k].n.toLowerCase()).join(', ') + ' (separuh harga)' : money(u.cost)}</button>`) : ''; };
   const chips = (k === K.ZONE || k === K.BLD) ? `<div class="chips"><span class="chip ${conn ? '' : 'no'}">Jalan ${conn ? 'ada' : 'tiada'}</span><span class="chip ${s.pow[a] ? '' : 'no'}">Letrik ${s.pow[a] ? 'ada' : 'tiada'}</span><span class="chip ${s.wat[a] ? '' : 'no'}">Air ${s.wat[a] ? 'ada' : 'tiada'}</span>${s.flood[a] > 0 ? '<span class="chip no">Banjir</span>' : ''}</div>` : '';
   const env = `<div class="kv"><span>Nilai tanah</span><b>${pct(s.lv[a])}</b></div>${meter(s.lv[a], true)}<div class="kv" style="margin-top:6px"><span>Pencemaran</span><b>${pct(s.poll[a])}</b></div>${meter(s.poll[a])}<div class="kv" style="margin-top:6px"><span>Jenayah</span><b>${pct(s.crime[a])}</b></div>${meter(s.crime[a])}
     <div class="kv" style="margin-top:8px"><span>Polis</span><b>${pct(s.cov.police[a])}</b><span>Bomba</span><b>${pct(s.cov.fire[a])}</b><span>Kesihatan</span><b>${pct(s.cov.health[a])}</b><span>Pendidikan</span><b>${pct(s.cov.edu[a])}</b></div>`;
@@ -303,7 +304,10 @@ function showInfo(i) {
     acts = undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.BLD) { const key = BKEYS[s.bld[a] - 1], b = BLD[key];
     h = `<h4>${b.n}${canUpgrade(b) ? ' · Tahap ' + (s.blvl[a] || 1) : ''}</h4><div class="sub2">${b.d}</div>${chips}<div class="kv"><span>Penyelenggaraan</span><b>${money(b.up)}/bln</b>${b.pw ? `<span>Bekalan letrik</span><b>${fmt(b.pw * (key === 'wind' ? s.windBonus(a) : 1))}</b>` : ''}${b.wt ? `<span>Bekalan air</span><b>${fmt(b.wt)}</b>` : ''}${b.r ? `<span>Jejari liputan</span><b>${b.r} petak</b>` : ''}${b.jobs ? `<span>Pekerjaan</span><b>${b.jobs}</b>` : ''}</div>`;
-    acts = ubtn(a) + undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
+    const pk = s.prodKind(a); if (pk) { const q = s.queues[a] || [], rd = s.readyCount(a), on = pk.prod === 'factory' || (s.pow[a] && s.wat[a]);
+      h += `<div class="kv" style="margin-top:8px"><span>Slot guna</span><b>${q.length}/${pk.slots}</b><span>Siap dikutip</span><b>${rd}</b><span>Stor</span><b>${s.stored()}/${s.stoCap}</b></div>${on ? '' : '<div class="chips"><span class="chip no">Perlu letrik & air untuk berfungsi</span></div>'}`; }
+    if (b.store) h += `<div class="kv" style="margin-top:8px"><span>Kapasiti stor kini</span><b>${s.stored()}/${s.stoCap}</b></div>`;
+    acts = (pk ? `<button class="primary" data-act="prod">Pengeluaran${s.readyCount(a) ? ' (' + s.readyCount(a) + ' siap)' : ''}</button>` : '') + ubtn(a) + undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.ROAD) { const rl = s.rlvl[a] || 1; h = `<h4>${s.terr[a] === T.WATER ? 'Jambatan' : RLV[rl].n} · T${rl}</h4><div class="sub2">Kesesakan: ${pct(s.traf[a] * 1.6 / RLV[rl].cap)}</div>${meter(s.traf[a] * 1.6 / RLV[rl].cap)}`; acts = (rl < 3 ? `<button data-act="rup">Naik taraf T${rl + 1} · ${money((s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl + 1] - (s.terr[a] === T.WATER ? COST.bridgeL : COST.roadL)[rl])}</button>` : '') + undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
   else if (k === K.RUBBLE) h = `<h4>Runtuhan</h4><div class="sub2">Bangunan terbakar. Akan dibersihkan sendiri.</div>`;
   else { h = `<h4>${['Tanah lapang', 'Air', 'Bukit', 'Pantai pasir'][s.terr[a]]}</h4><div class="sub2">${s.tree[a] ? 'Ada pokok (dibersihkan bila dibina, $' + COST.tree + ').' : s.buildable(a) ? 'Boleh dibina.' : s.terr[a] === T.WATER ? 'Hanya jambatan boleh dibina.' : 'Tidak boleh dibina.'}</div>${s.buildable(a) ? env : ''}`; }
@@ -314,7 +318,7 @@ function showInfo(i) {
   else G.view.showTiles([a], '#ffffff');
 }
 $('info').onclick = (e) => { const b = e.target.closest('[data-act]'); if (!b || performance.now() - (G.infoAt || 0) < 300) return; const s = G.sim, act = b.dataset.act; SFX.click();
-  if (act === 'x') return closeInfo(); if (act === 'undo') { const keep = infoI; doUndo(); if (G.sim.kind[keep] !== K.EMPTY) showInfo(keep); return; } if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
+  if (act === 'x') return closeInfo(); if (act === 'prod') return openProd(infoI); if (act === 'undo') { const keep = infoI; doUndo(); if (G.sim.kind[keep] !== K.EMPTY) showInfo(keep); return; } if (act === 'upg' || act === 'rup' || act === 'bull') { const sn = snap([infoI]); let ok = false; if (act === 'upg') ok = s.upgradeBld(infoI); else if (act === 'rup') ok = s.road(infoI, (s.rlvl[infoI] || 1) + 1); else ok = s.bulldoze(infoI); if (ok) { pushUndo(sn, act); act === 'bull' ? SFX.bull() : SFX.build(); } flushEvents(); if (act === 'bull') closeInfo(); else showInfo(infoI); return; } if (act === 'fire') { if (s.extinguish(s.kind[infoI] === K.BLD ? s.own[infoI] : infoI)) toast('Api dipadam!', 'good'); flushEvents(); showInfo(infoI); } };
 function closeInfo() { infoI = -1; $('info').classList.add('hidden'); if (G.view && !drag) G.view.showTiles([], '#fff'); }
 
 // ---------- Penasihat, dasar & pengkhususan ----------
@@ -325,13 +329,35 @@ function openCity(tab = 'tip') {
     + `<h3>Mod Sandbox</h3><div class="pol"><div class="grow"><b>Duit tak terhad</b><small>Sesuai untuk mencuba. Pencapaian misi kewangan tidak bermakna.</small></div><button data-sand="1" class="${s.sandbox ? 'on' : ''}">${s.sandbox ? 'ON' : 'OFF'}</button></div>`;
   if (tab === 'spec') body = `<p>Pilih satu pengkhususan bagi bandar anda (boleh ditukar bila-bila masa; kos pengkhususan baru dikenakan).</p>` + Object.entries(SPECS).map(([k, p]) => { const need = k === 'tech' ? 5000 : 2000, lock = s.pop < need;
     return `<div class="pol"><div class="grow"><b>${p.n}${s.spec === k ? ' ✓' : ''}</b><small>${p.d} · ${money(p.cost)}${lock ? ' · dibuka ' + fmt(need) + ' penduduk' : ''}</small></div><button data-spec="${k}" ${s.spec === k || lock ? 'disabled' : ''}>${s.spec === k ? 'Dipilih' : s.spec ? 'Tukar' : 'Pilih'}</button></div>`; }).join('');
-  openPanel(`<h2>Bandar</h2><div class="tabs">${[['tip', 'Penasihat'], ['dasar', 'Dasar'], ['spec', 'Pengkhususan']].map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}<div class="row end"><button class="primary" data-close>Tutup</button></div>`);
+  if (tab === 'stor') { const inv = Object.entries(s.inv).filter(([, n]) => n > 0), tot = inv.reduce((v, [k, n]) => v + n * ITEMS[k].price, 0);
+    body = `<p>Bahan daripada Kilang/Kedai disimpan di sini (${s.stored()}/${s.stoCap}; bina <b>Gudang</b> untuk tambah). Jual untuk duit, atau simpan untuk <b>naik taraf bangunan separuh harga</b> (T2: 2 paku + 2 papan, T3: 2 bata + 2 pita).</p>` + (inv.length ? inv.map(([k, n]) => `<div class="pol"><div class="grow"><b>${ITEMS[k].ic} ${ITEMS[k].n} × ${n}</b><small>${money(ITEMS[k].price)} setiap satu</small></div><button data-sell="${k}:1">Jual 1</button><button data-sell="${k}:all">Jual semua</button></div>`).join('') + `<div class="row end"><b style="margin-right:auto">Nilai stor: ${money(tot)}</b></div>` : '<p><i>Stor kosong. Bina Kilang Bahan Mentah (menu Kilang), mula pengeluaran, kemudian kutip.</i></p>') + `<div class="row end"><button data-collect="1">Kutip semua yang siap</button></div>`; }
+  openPanel(`<h2>Bandar</h2><div class="tabs">${[['tip', 'Penasihat'], ['dasar', 'Dasar'], ['spec', 'Pengkhususan'], ['stor', 'Stor']].map(([k, n]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>${body}<div class="row end"><button class="primary" data-close>Tutup</button></div>`);
   $('panelBody').onclick = (e) => { const t = e.target.closest('[data-tab]'); if (t) { SFX.tab(); openCity(t.dataset.tab); return; }
     const pl = e.target.closest('[data-pol]'); if (pl) { SFX.click(); s.setPolicy(pl.dataset.pol, !s.policies[pl.dataset.pol]); s.covDirty = true; openCity('dasar'); return; }
+    const sl = e.target.closest('[data-sell]'); if (sl) { const [k, q] = sl.dataset.sell.split(':'); const v = s.sell(k, q === 'all' ? 'all' : 1); if (v) { SFX.money && SFX.money(); toast('Dijual +' + money(v), 'good'); } openCity('stor'); return; }
+    if (e.target.closest('[data-collect]')) { const n = s.collectAll(); toast(n ? n + ' barang dikutip' : 'Tiada yang siap / stor penuh', n ? 'good' : 'bad'); openCity('stor'); return; }
     const sd = e.target.closest('[data-sand]'); if (sd) { SFX.click(); s.sandbox = !s.sandbox; if (!s.sandbox && s.money > 5e8) s.money = 50000; openCity('dasar'); return; }
     const sp = e.target.closest('[data-spec]'); if (sp && !sp.disabled) { if (s.setSpec(sp.dataset.spec)) { SFX.mission(); toast(SPECS[sp.dataset.spec].n + ' dipilih!', 'good'); } else SFX.error(); flushEvents(); openCity('spec'); } };
 }
 
+// ---------- Pengeluaran (kilang & kedai) ----------
+let prodTimer = 0, anyDown = false; addEventListener('pointerdown', () => { anyDown = true; }, true); addEventListener('pointerup', () => { anyDown = false; }, true); addEventListener('pointercancel', () => { anyDown = false; }, true);
+function openProd(a) {
+  const s = G.sim, pk = s.prodKind(a); if (!pk) return;
+  const recipes = Object.entries(ITEMS).filter(([, it]) => it.make === pk.prod);
+  const reqTxt = (it) => it.req ? Object.entries(it.req).map(([k, n]) => `${n}${ITEMS[k].ic}`).join(' + ') : 'percuma';
+  openPanel(`<h2>${pk.n}</h2><p id="pStat"></p><h3>Dalam proses</h3><div id="pq"></div>
+    <div class="row end"><button class="primary" data-pcollect="1">Kutip semua siap (<span id="pRd">0</span>)</button></div>
+    <h3>Boleh dibuat</h3>${recipes.map(([k, it]) => `<div class="pol"><div class="grow"><b>${it.ic} ${it.n}</b><small>${reqTxt(it)} · ${it.time} s · jual ${money(it.price)}</small></div><button data-pstart="${k}">Mula</button></div>`).join('')}
+    <div class="row end"><button data-close>Tutup</button></div>`);
+  const draw = () => { const q = s.queues[a] || [];
+    $('pStat').innerHTML = `Stor: <b>${s.stored()}/${s.stoCap}</b> · slot ${q.length}/${pk.slots}${pk.prod === 'factory' ? '' : ' · bahan diambil daripada stor'}`; $('pRd').textContent = s.readyCount(a);
+    $('pq').innerHTML = q.length ? q.map((e) => `<div class="pol"><div class="grow"><b>${ITEMS[e.id].ic} ${ITEMS[e.id].n}</b><small>${e.done ? 'Siap! Tekan Kutip' : Math.ceil(e.rem) + ' s lagi'}</small>${meter(1 - e.rem / e.total, true)}</div></div>`).join('') : '<p><i>Tiada. Pilih di bawah.</i></p>'; };
+  draw();
+  $('panelBody').onclick = (e) => { const st = e.target.closest('[data-pstart]'); if (st) { const err = s.startRecipe(a, st.dataset.pstart); if (err) { SFX.error(); toast(err, 'bad'); } else SFX.click(); draw(); return; }
+    if (e.target.closest('[data-pcollect]')) { const n = s.collect(a); toast(n ? n + ' barang dikutip' : 'Tiada yang siap / stor penuh', n ? 'good' : 'bad'); draw(); } };
+  clearInterval(prodTimer); prodTimer = setInterval(() => { if (!$('panel').classList.contains('show') || !$('pq')) return clearInterval(prodTimer); draw(); }, 1000);
+}
 // ---------- Mod foto ----------
 function startPhoto() { G.photo = { spin: true }; document.body.classList.add('photo'); $('photoBar').classList.remove('hidden'); closeInfo(); setTool(null); toast('Mod foto: seret untuk gerak, cubit untuk zum', 'good'); }
 function endPhoto() { G.photo = null; document.body.classList.remove('photo'); $('photoBar').classList.add('hidden'); }
@@ -383,7 +409,7 @@ function openBudget() {
   const c = $('spark'), w = c.clientWidth, h = c.clientHeight; c.width = w * 2; c.height = h * 2; const x = c.getContext('2d'); x.scale(2, 2);
   const H = s.hist; if (H.length > 1) for (const [key, col] of [['p', '#43c45a'], ['m', '#ffc93c']]) { const vs = H.map((v) => v[key]), mn = Math.min(...vs), mx = Math.max(...vs) || 1; x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); vs.forEach((v, k) => { const px = (k / (H.length - 1)) * (w - 4) + 2, py = h - 4 - ((v - mn) / (mx - mn || 1)) * (h - 8); k ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
 }
-const LAYERS = [['util', 'Letrik & air'], ['lv', 'Nilai tanah'], ['poll', 'Pencemaran'], ['crime', 'Jenayah'], ['traf', 'Trafik'], ['fire', 'Liputan bomba'], ['police', 'Liputan polis'], ['health', 'Kesihatan'], ['edu', 'Pendidikan'], ['drain', 'Perlindungan banjir']];
+const LAYERS = [['util', 'Letrik & air'], ['lv', 'Nilai tanah'], ['poll', 'Pencemaran'], ['crime', 'Jenayah'], ['traf', 'Trafik'], ['fire', 'Liputan bomba'], ['police', 'Liputan polis'], ['health', 'Kesihatan'], ['edu', 'Pendidikan'], ['drain', 'Perlindungan banjir'], ['garb', 'Sampah'], ['sew', 'Kumbahan']];
 function openLayers() {
   openPanel(`<h2>Lapisan data</h2><p>Lihat masalah bandar dengan warna. Hijau = baik, merah = buruk.</p><div class="lgrid">${LAYERS.map(([k, n]) => `<button data-layer="${k}" class="${G.view.mode === k ? 'on' : ''}">${n}</button>`).join('')}<button data-layer="">Tutup lapisan</button></div><div class="row end"><button class="primary" data-close>Selesai</button></div>`);
   $('panelBody').onclick = (e) => { const b = e.target.closest('[data-layer]'); if (!b) return; SFX.tab(); setLayer(b.dataset.layer || null); closePanel(); };

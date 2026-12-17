@@ -270,12 +270,14 @@ export class CityView {
     const icon = (draw) => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fill(); x.lineWidth = 4; x.strokeStyle = '#d63031'; x.stroke(); draw(x); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
     const tex = [icon((x) => { x.fillStyle = '#f1c40f'; x.strokeStyle = '#7a5d00'; x.lineWidth = 2; x.beginPath(); x.moveTo(36, 10); x.lineTo(20, 36); x.lineTo(31, 36); x.lineTo(26, 54); x.lineTo(44, 27); x.lineTo(33, 27); x.closePath(); x.fill(); x.stroke(); }),
       icon((x) => { x.fillStyle = '#2e86de'; x.beginPath(); x.moveTo(32, 11); x.bezierCurveTo(44, 28, 46, 34, 46, 40); x.arc(32, 40, 14, 0, Math.PI); x.bezierCurveTo(18, 34, 20, 28, 32, 11); x.fill(); }),
-      icon((x) => { x.fillStyle = '#636e72'; x.fillRect(22, 12, 20, 40); x.fillStyle = '#fff'; for (let k = 0; k < 3; k++) x.fillRect(30, 16 + k * 13, 4, 8); })];
+      icon((x) => { x.fillStyle = '#636e72'; x.fillRect(22, 12, 20, 40); x.fillStyle = '#fff'; for (let k = 0; k < 3; k++) x.fillRect(30, 16 + k * 13, 4, 8); }),
+      icon((x) => { x.fillStyle = '#2ecc71'; x.fillRect(18, 22, 28, 22); x.fillStyle = '#1e8449'; x.fillRect(18, 22, 28, 6); x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.moveTo(24, 34); x.lineTo(30, 40); x.lineTo(41, 27); x.stroke(); })];
     this.icons = tex.map((t) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3));
       const p = new THREE.Points(g, new THREE.PointsMaterial({ map: t, size: 0.55, sizeAttenuation: true, transparent: true, alphaTest: 0.2, depthWrite: false, toneMapped: false })); p.frustumCulled = false; p.renderOrder = 6; this.root.add(p); return p; });
   }
   syncIcons() {
-    const s = this.sim, L = [[], [], []];
+    const s = this.sim, L = [[], [], [], []];
+    for (const k in s.queues) { const a = +k; if (s.readyCount(a) > 0 && s.prodKind(a)) { const [x, z] = tw(a); L[3].push(x + 0.5, 1.5, z + 0.5); } }
     for (let i = 0; i < N * N; i++) {
       if (s.kind[i] !== K.ZONE && !(s.kind[i] === K.BLD && s.own[i] === i)) continue;
       const conn = s.connT && s.connT[i] >= 0;

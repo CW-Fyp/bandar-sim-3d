@@ -35,6 +35,9 @@ export function advise(s, c) {
   if (s.pop > 500 && !has('police')) add('warn', 'Tiada Balai Polis', 'Jenayah meningkat dengan ketumpatan. Bina Balai Polis.');
   if (s.pop > 800 && !has('clinic') && !has('hosp')) add('warn', 'Tiada kemudahan kesihatan', 'Bina Klinik, kemudian Hospital bila bandar membesar.');
   if (s.pop > 1000 && !has('school')) add('info', 'Bina sekolah', 'Pendidikan perlu supaya bangunan naik ke tahap 3.');
+  if (s.pop > 1200 && !has('sewage')) add('warn', 'Belum ada Loji Kumbahan', 'Bandar yang membesar perlu kumbahan. Bina Loji Kumbahan (menu Utiliti) kalau tidak kegembiraan & nilai tanah turun.');
+  { let rd = 0; for (const k in s.queues) rd += s.readyCount(+k); if (rd > 0) add('info', rd + ' barang siap dikutip', 'Ketik Kilang/Kedai → Pengeluaran → Kutip, atau menu Bandar → Stor. Bahan boleh dijual atau guna untuk naik taraf separuh harga.'); }
+  if (s.stored() >= s.stoCap && s.stoCap > 0) add('warn', 'Stor penuh', 'Jual bahan (Bandar → Stor) atau bina Gudang supaya pengeluaran boleh dikutip.');
   if (s.pop > 900 && !has('dump') && !has('recycle')) add('warn', 'Sampah belum diurus', 'Bina Tapak Pelupusan (atau Pusat Kitar Semula). Tanpa itu kegembiraan dan nilai tanah turun.');
   if (s.pop > 1500 && !has('busstop')) add('info', 'Pertimbangkan bas awam', 'Perhentian Bas mengurangkan kesesakan dan menaikkan kegembiraan sekitarnya.');
   if (s.hist.length > 4) { const h = s.hist.slice(-4); if (h.every((v, i) => !i || v.m < h[i - 1].m) && s.money < 8000) add('bad', 'Duit menurun', 'Perbelanjaan melebihi pendapatan. Naikkan cukai sedikit, atau tangguh bangunan berpenyelenggaraan tinggi.'); }

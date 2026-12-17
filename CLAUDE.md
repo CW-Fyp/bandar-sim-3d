@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v1.3** (lihat v1.2 & v1.3 di bawah).
+> Versi semasa: **v1.4** (lihat v1.2–v1.4 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -84,3 +84,16 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - **Pepijat slot berganda dibetulkan:** migrasi simpanan lama mengulang kunci kerana indeks localStorage berubah semasa gelung → kini kumpul kunci dahulu; `dedupe()` buang salinan serupa sekali.
 - **Kemajuan luar talian** (`offlineCatchUp` dalam main.js): bila sambung, masa berlalu disimulasi — 1 jam sebenar ≈ 18 bulan permainan, maks 60 bulan, tanpa bencana/cuaca buruk; toast ringkasan. Pelayar tak boleh jalan bila ditutup, jadi ini cara sahaja.
 - Ujian baru: t12 (naik taraf visual, undo panel, BS2 roundtrip, migrasi), t13 (saiz kod bandar besar), t14 (luar talian). Semua suite lulus.
+
+## v1.4 (2026-12-17) — diambil daripada projek rujukan `city-sim-full-project.zip`
+**Dipilih pengguna:** rantaian pengeluaran, kumbahan + lencana status. (Jalan/utiliti/dasar: game ini sudah lebih lengkap — jalan 3 tahap, utiliti ikut komponen jalan, 8 dasar — jadi tiada yang disalin.)
+**Rantaian pengeluaran (gaya SimCity BuildIt, dimudahkan, tiada mata wang kedua):**
+- `data.js`: `ITEMS` (mentah: besi/kayu/plastik/benih/mineral dari Kilang Bahan Mentah; Kedai Bekalan: paku/papan/bata; Kedai Perkakasan: tukul/pita), `STORE_BASE=50`, `UPG_ITEMS` (T2: 2 paku+2 papan; T3: 2 bata+2 pita). Bangunan baru: `factory`, `supplies`, `hardware` (kategori `prod`, menu "Kilang"), `depot` (Gudang, +40 stor), `sewage` (Loji Kumbahan, kategori util).
+- `sim.js`: `inv`, `queues`, `stoCap`; `startRecipe/collect/collectAll/sell/prodStep/readyCount/stored`; kilang tidak perlu letrik; kedai perlu letrik+air; dasar industri ×1.3 laju; item disimpan → naik taraf bangunan separuh harga (`upgItems`, `upgradeInfo.use`); `serialize/load` simpan `inv`+`queues`.
+- `main.js`: modal `openProd` (kemas kini DALAM TEMPAT setiap 1 s — jangan render semula keseluruhan, butang akan tercabut), tab **Stor** dalam panel Bandar (jual / kutip), butang "Pengeluaran" di panel maklumat.
+- `city.js`: ikon "siap dikutip" (kotak hijau + tanda semak) di atas bangunan.
+**Kumbahan:** `cov.sew`, `sewPen()` (penduduk >700 tanpa liputan → nilai tanah & gembira turun, maks 0.16), lapisan data Kumbahan & Sampah, tip penasihat.
+**Ujian:** t15 baru (penghasilan, stor, naik taraf guna item, kumbahan, simpan/muat). Suite penuh t1–t15, t3 (3 saiz), t4 (potret & landskap) lulus tanpa ralat konsol. Pembetulan semasa ujian: modal pengeluaran dirender semula setiap saat (butang tercabut); lokasi ujian Gudang di atas air.
+**SW cache:** `bandar-sim-v5`.
+**Nota:** 14 pautan YouTube tidak boleh dibuka (WebFetch disekat/had kadar) — mekanik dikaji melalui teks sahaja. Nama/aset SimCity/CS2 TIDAK disalin (generik sahaja).
+**Isu tertunggak v1.4:** Undo naik taraf tidak mengembalikan item yang digunakan; tiada kenderaan lori/pergerakan barang; tiada pasaran/dagangan antara bandar kawan; FPS phone sebenar belum diuji; bas tidak bergerak; tiada jalan melengkung.
