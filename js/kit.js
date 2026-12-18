@@ -74,7 +74,7 @@ export async function loadKit() {
 
 // pemetaan bangunan zon: jenis (1 R, 2 C, 3 I), tahap, varian -> [keluarga, nama]
 const ZMAP = {
-  1: { 1: ['a', 'b', 'c', 'd'], 2: ['f', 'g', 'i'], 3: ['skyscraper-d', 'skyscraper-e', 'skyscraper-b'] },
+  1: { 1: ['a', 'b', 'c', 'd'], 2: ['f', 'g', 'i'], 3: ['skyscraper-d', 'skyscraper-e', 'skyscraper-b'], 4: ['skyscraper-a', 'skyscraper-c'], 5: ['skyscraper-c', 'skyscraper-b'], 6: ['skyscraper-e'] },
   2: { 1: ['e', 'h', 'b'], 2: ['k', 'g', 'i'], 3: ['skyscraper-a', 'skyscraper-c', 'skyscraper-b'] },
   3: { 1: ['h', 'i', 'k'], 2: ['b', 'e', 'l'], 3: ['d', 'o'] },
 };

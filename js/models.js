@@ -102,7 +102,7 @@ const ROOF = ['#b5523b', '#9a4433', '#566a7a', '#7b5b45', '#c26b3f', '#3f5868'];
 const pick = (r, a) => a[(r() * a.length) | 0];
 
 // ---------- Bangunan zon. type 1 R, 2 C, 3 I ; lvl 1..3 ; v = varian ----------
-export const ZVARS = { 1: [0, 4, 3, 3], 2: [0, 3, 3, 3], 3: [0, 3, 3, 2] };
+export const ZVARS = { 1: [0, 4, 3, 3, 2, 2, 1], 2: [0, 3, 3, 3], 3: [0, 3, 3, 2] };
 export function zoneGeo(type, lvl, v) {
   const r = rng(type * 1000 + lvl * 100 + v * 7 + 3), g = new GB();
   const wall = pick(r, WALL), roof = pick(r, ROOF);
@@ -171,7 +171,7 @@ export function zoneGeo(type, lvl, v) {
   return g.build();
 }
 // Ketinggian kira-kira untuk ikon atas bangunan
-export function zoneHeight(type, lvl, v) { if (lvl <= 1) return 0.6; if (lvl === 2) return type === 3 ? 0.9 : 1.1 + v * 0.2; return type === 1 ? 2.5 + v * 0.7 : type === 2 ? 3 + v : 1.4; }
+export function zoneHeight(type, lvl, v) { if (lvl > 3) return 3.2 + (lvl - 3) * 0.9; if (lvl <= 1) return 0.6; if (lvl === 2) return type === 3 ? 0.9 : 1.1 + v * 0.2; return type === 1 ? 2.5 + v * 0.7 : type === 2 ? 3 + v : 1.4; }
 
 // ---------- Bangunan khas ----------
 export function specialGeo(key) {

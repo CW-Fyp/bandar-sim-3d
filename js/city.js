@@ -95,7 +95,7 @@ export class CityView {
   pool(key, type, lvl, v, need) {
     let p = this.zpool[key];
     if (!p || p.cap < need) {
-      const zk = p ? null : zoneKit(type, lvl, v); const geo = p ? p.mesh.geometry : zk ? zk.geo : M.zoneGeo(type, lvl, v), mat = p ? p.mesh.material : zk ? zk.mat : this.mats.arr; const cap = Math.max(16, need * 2);
+      const zk = p ? null : zoneKit(type, lvl, v); const geo = p ? p.mesh.geometry : zk ? zk.geo : M.zoneGeo(type, Math.min(lvl, 3), v), mat = p ? p.mesh.material : zk ? zk.mat : this.mats.arr; const cap = Math.max(16, need * 2);
       if (p) { this.root.remove(p.mesh); p.mesh.dispose(); }
       const mesh = new THREE.InstancedMesh(geo, mat, cap); mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.shared = true; mesh.userData.kit = !!zk || !!(p && p.mesh.userData.kit); mesh.frustumCulled = false;
       mesh.setColorAt(0, _c.set('#fff')); p = this.zpool[key] = { mesh, cap, h: M.zoneHeight(type, lvl, v) }; this.root.add(mesh);
@@ -123,9 +123,10 @@ export class CityView {
       const g = groups[key], p = this.pool(key, g.t, g.l, g.v, g.list.length), m = p.mesh;
       g.list.forEach((i, n) => {
         const [x, z] = tw(i); const rot = this.facing(i); _q.setFromAxisAngle(_y, rot); const a = this.anim.get(i); const sc = a !== undefined ? Math.min(1, (this.time - a) / 1.2) : 1;
-        _m.compose(_p.set(x, 0, z), _q, _s.set(1, Math.max(0.02, sc), 1)); m.setMatrixAt(n, _m);
+        const hs = g.l > 3 ? [1, 1.12, 1.28][g.l - 4] : 1; _m.compose(_p.set(x, 0, z), _q, _s.set(1, Math.max(0.02, sc) * hs, 1)); m.setMatrixAt(n, _m);
         const h = hash(i, s.vari[i]); let col = m.userData.kit ? _c.setHSL(0.1 + h * 0.08, 0.1, 0.9 + h * 0.1) : _c.setHSL(0.08 + h * 0.5, 0.25, 0.86 + h * 0.14);
-        if (!s.pow[i] || !s.wat[i] || s.flood[i] > 0) col = _c.set('#9a9a9a'); if (s.fire[i] > 0) col = _c.set('#5a4a40');
+        if (!s.pow[i] || !s.wat[i] || s.flood[i] > 0) col = _c.set('#9a9a9a');
+        if (this.mode) { const cv = this.mode === 'util' ? (s.pow[i] && s.wat[i] ? 1 : 0) : s.cov[this.mode] ? s.cov[this.mode][i] : -1; if (cv >= 0) col = cv > 0.05 ? _c.set('#f4fff2') : _c.set('#e0584c'); } // lapisan liputan: merah = tiada liputan if (s.fire[i] > 0) col = _c.set('#5a4a40');
         m.setColorAt(n, col); this.slot[i] = { m, n, rot };
       });
       m.count = g.list.length; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -185,7 +186,7 @@ export class CityView {
     if (s.kind[i] === K.ZONE && !s.lvl[i]) { g.fillStyle = ZCOL[s.zone[i]] + '66'; g.fillRect(x + 1, z + 1, P - 2, P - 2); g.strokeStyle = ZCOL[s.zone[i]] + 'dd'; g.lineWidth = 2; g.strokeRect(x + 2, z + 2, P - 4, P - 4); }
     else if (s.kind[i] === K.RUBBLE) { g.fillStyle = 'rgba(60,50,45,.8)'; g.fillRect(x, z, P, P); }
   }
-  setMode(mode, extra = []) { this.mode = mode; this.dov.m.visible = !!mode; this.extraW = extra; this.whiteOut(!!mode); if (mode) this.drawData(); }
+  setMode(mode, extra = []) { this.mode = mode; this.dov.m.visible = !!mode; this.extraW = extra; this.whiteOut(!!mode); if (mode) this.drawData(); this.syncZones(); }
   // "White-out": bahan dunia ditukar jadi putih kapur supaya warna lapisan menonjol (bayang kekal)
   whiteOut(on) {
     const mats = new Set(), want = (o) => { if (!o.material || o.isPoints || o.isLine || o.renderOrder >= 2 || o.visible === false) return; for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) mats.add(m); };
@@ -295,10 +296,10 @@ export class CityView {
     for (const k in s.queues) { const a = +k; if (s.readyCount(a) > 0 && s.prodKind(a)) { const [x, z] = tw(a); L[3].push(x + 0.5, 1.5, z + 0.5); } }
     for (let i = 0; i < N * N; i++) {
       if (s.kind[i] !== K.ZONE && !(s.kind[i] === K.BLD && s.own[i] === i)) continue;
-      if (s.bi && s.kind[i] === K.ZONE && (s.bt[i] > 0 || s.biReady(i))) { const [bx, bz] = tw(i); (s.bt[i] > 0 ? L[5] : L[4]).push(bx + 0.5, [1.0, 2.3, 3.0, 4.6][s.lvl[i]] + 0.4, bz + 0.5); }
-      if (s.bi && s.kind[i] === K.ZONE && s.lvl[i]) { const [ax, az] = tw(i), ay = [1.0, 2.3, 3.0, 4.6][s.lvl[i]] + 0.4; if (s.isAband(i)) L[6].push(ax + 0.5, ay + 0.9, az + 0.5); else if (s.upgReady(i)) L[7].push(ax + 0.5, ay + 0.9, az + 0.5); }
+      if (s.bi && s.kind[i] === K.ZONE && (s.bt[i] > 0 || s.biReady(i))) { const [bx, bz] = tw(i); (s.bt[i] > 0 ? L[5] : L[4]).push(bx + 0.5, [1.0, 2.3, 3.0, 4.6, 5.4, 6.2, 7.2][s.lvl[i]] + 0.4, bz + 0.5); }
+      if (s.bi && s.kind[i] === K.ZONE && s.lvl[i]) { const [ax, az] = tw(i), ay = [1.0, 2.3, 3.0, 4.6, 5.4, 6.2, 7.2][s.lvl[i]] + 0.4; if (s.isAband(i)) L[6].push(ax + 0.5, ay + 0.9, az + 0.5); else if (s.upgReady(i)) L[7].push(ax + 0.5, ay + 0.9, az + 0.5); }
       const conn = s.connT && s.connT[i] >= 0;
-      const hh = s.kind[i] === K.ZONE ? [0.2, 0.8, 1.5, 3.2][s.lvl[i]] : 1.2;
+      const hh = s.kind[i] === K.ZONE ? [0.2, 0.8, 1.5, 3.2, 4, 4.8, 5.8][s.lvl[i]] : 1.2;
       const [x, z] = tw(i);
       if (!conn) { if (s.kind[i] === K.ZONE && (i % 3 === 0 || s.lvl[i])) L[2].push(x, hh + 0.4, z); continue; }
       if (s.kind[i] === K.BLD && (BLD[BKEYS[s.bld[i] - 1]].pw || BLD[BKEYS[s.bld[i] - 1]].wt)) continue;

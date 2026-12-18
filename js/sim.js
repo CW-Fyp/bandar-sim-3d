@@ -1,6 +1,6 @@
 // Enjin simulasi bandar: petak, jalan, zon, utiliti (ikut rangkaian jalan), perkhidmatan,
 // nilai tanah, pencemaran, jenayah, kegembiraan, permintaan R/C/I, ekonomi, kebakaran, banjir, cuaca.
-import { N, B, E, Z, CAP, ZPOW, ZWAT, COST, BLD, BKEYS, RLV, canUpgrade, upgCost, seasonOf, ITEMS, STORE_BASE, UPG_ITEMS, BI_COST, BI_TIME, BI_RATE, BI_CAP } from './data.js';
+import { N, B, E, Z, CAP, ZPOW, ZWAT, COST, BLD, BKEYS, RLV, canUpgrade, upgCost, seasonOf, ITEMS, STORE_BASE, UPG_ITEMS, BI_COST, BI_TIME, BI_RATE, BI_CAP, maxLvl } from './data.js';
 const PARK_FREE = ['park', 'bigpark', 'plaza']; // satu-satunya yang boleh dibina tanpa jalan
 export const needsRoad = (key) => !PARK_FREE.includes(key);
 import { T } from './world.js';
@@ -19,7 +19,7 @@ export class Sim {
     this.terr = new Uint8Array(L); this.tree = new Uint8Array(L);
     for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) { const e = (z + B) * E + x + B; this.terr[z * N + x] = gen.terr[e]; this.tree[z * N + x] = gen.tree[e]; }
     this.kind = new Uint8Array(L); this.zone = new Uint8Array(L); this.lvl = new Uint8Array(L); this.vari = new Uint8Array(L);
-    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.bi = false; this.cash = 50; this.keys = 0; this.entry = -1; this.ab = new Float32Array(L); this.tx = new Float32Array(L); this.bt = new Float32Array(L); this.xp = 0; this.plv = 1; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
+    this.rlvl = new Uint8Array(L); this.blvl = new Uint8Array(L); this.policies = {}; this.spec = null; this.sandbox = false; this.bi = false; this.cash = 50; this.keys = 0; this.stoBonus = 0; this.entry = -1; this.ab = new Float32Array(L); this.tx = new Float32Array(L); this.bt = new Float32Array(L); this.xp = 0; this.plv = 1; this.inv = {}; this.queues = {}; this.stoCap = STORE_BASE; this.bld = new Uint8Array(L); this.own = new Int32Array(L).fill(-1); this.bad = new Uint8Array(L);
     this.fire = new Float32Array(L); this.flood = new Float32Array(L); this.rubT = new Float32Array(L);
     this.comp = new Int32Array(L).fill(-1); this.pow = new Uint8Array(L); this.wat = new Uint8Array(L);
     this.lv = new Float32Array(L); this.poll = new Float32Array(L); this.crime = new Float32Array(L); this.traf = new Float32Array(L);
@@ -205,7 +205,7 @@ export class Sim {
       }
     }
     const P = this.policies, sp = this.spec, em = (P.edu ? 1.25 : 1) * (sp === 'edu' ? 1.2 : 1); if (em !== 1) { const e = this.cov.edu; for (let i = 0; i < L; i++) e[i] *= em; }
-    let cap = this.bi ? 30 : STORE_BASE; for (let a = 0; a < L; a++) if (this.kind[a] === K.BLD && this.own[a] === a) { const b = BLD[BKEYS[this.bld[a] - 1]]; if (b && b.store) cap += b.store; } this.stoCap = cap;
+    let cap = this.bi ? 30 : STORE_BASE; for (let a = 0; a < L; a++) if (this.kind[a] === K.BLD && this.own[a] === a) { const b = BLD[BKEYS[this.bld[a] - 1]]; if (b && b.store) cap += b.store; } this.stoCap = cap + this.stoBonus;
     this.covDirty = false;
   }
   // kabur ringkas 3x3
@@ -376,18 +376,25 @@ export class Sim {
   get prog() { return this.bi ? this.plv * 450 - 400 : this.pop; }
   lvFor(u) { return Math.max(1, Math.ceil((u + 400) / 450)); }
   xpNeed() { return 80 + 70 * this.plv; }
-  addXp(n) { this.xp += n; while (this.xp >= this.xpNeed()) { this.xp -= this.xpNeed(); this.plv++; if (!this.sandbox) this.money += 500 * this.plv; this.emit('levelup', { lv: this.plv }); } }
+  // SimCash: siap segera (1 per 20 s baki) / beli bahan naik taraf yang kurang (1 per item). Kunci Emas: +10 stor kekal (maks 3).
+  rushCost(sec) { return Math.max(1, Math.ceil(sec / 20)); }
+  rushQueue(a, idx) { const e = (this.queues[a] || [])[idx]; if (!e || e.done) return 'Tiada yang perlu disegerakan'; const c = this.rushCost(e.rem); if (this.cash < c) return 'SimCash tak cukup (' + c + ')'; this.cash -= c; e.rem = 0; e.done = true; return null; }
+  rushBuild(i) { if (!(this.bt[i] > 0)) return 'Tiada pembinaan'; const c = this.rushCost(this.bt[i]); if (this.cash < c) return 'SimCash tak cukup (' + c + ')'; this.cash -= c; this.bt[i] = 0.001; return null; }
+  buyItemsCost(i) { const l = this.lvl[i], need = UPG_ITEMS[l + 1] || {}; let c = 0; for (const k in need) c += Math.max(0, need[k] - (this.inv[k] || 0)); return c; }
+  buyItems(i) { const c = this.buyItemsCost(i); if (!c) return 'Bahan sudah cukup'; if (this.cash < c) return 'SimCash tak cukup (' + c + ')'; const need = UPG_ITEMS[this.lvl[i] + 1]; this.cash -= c; for (const k in need) this.inv[k] = Math.max(this.inv[k] || 0, need[k]); return null; }
+  keyStorage() { if (this.keys < 1) return 'Tiada Kunci Emas'; if (this.stoBonus >= 30) return 'Stor sudah maksimum'; this.keys--; this.stoBonus += 10; this.covDirty = true; return null; }
+  addXp(n) { this.xp += n; while (this.xp >= this.xpNeed()) { this.xp -= this.xpNeed(); this.plv++; if (!this.sandbox) this.money += 500 * this.plv; this.keys++; this.cash += 5; this.emit('levelup', { lv: this.plv }); } }
   biRate(i) { const z = this.zone[i], l = this.lvl[i]; return (BI_RATE[l] || 0) * (z === 2 ? 1.25 : z === 3 ? 1.1 : 1); }
   biReady(i) { return this.tx[i] >= Math.max(20, this.biRate(i) * BI_CAP * 0.4); }
   // Terbiar (Fasa 3): sebab kekurangan; bangunan jadi terbiar selepas AB_T saat berterusan
   abandonReason(i) {
     if (this.kind[i] !== K.ZONE || !this.lvl[i]) return null;
     if (!(this.connT && this.connT[i] >= 0)) return 'Tiada jalan'; if (!this.pow[i]) return 'Tiada letrik'; if (!this.wat[i]) return 'Tiada air';
-    if (this.lvl[i] >= 3 && this.cov.sew[i] < 0.05) return 'Tiada kumbahan'; if (this.lvl[i] >= 3 && this.zone[i] === 1 && this.cov.police[i] < 0.05) return 'Tiada polis';
+    if (this.lvl[i] >= 3 && this.cov.fire[i] < 0.05) return 'Tiada keselamatan kebakaran'; if (this.lvl[i] >= 3 && this.cov.sew[i] < 0.05) return 'Tiada kumbahan'; if (this.lvl[i] >= 3 && this.zone[i] === 1 && this.cov.police[i] < 0.05) return 'Tiada polis';
     return null;
   }
   isAband(i) { return this.bi && this.ab[i] >= 40; }
-  upgReady(i) { const l = this.lvl[i]; if (!this.bi || this.kind[i] !== K.ZONE || !l || l >= 3 || this.bt[i] > 0 || !this.biOk(i)) return false; const need = UPG_ITEMS[l + 1]; for (const k in need) if ((this.inv[k] || 0) < need[k]) return false; return true; }
+  upgReady(i) { const l = this.lvl[i]; if (!this.bi || this.kind[i] !== K.ZONE || !l || l >= maxLvl(this.zone[i], this.bi) || this.bt[i] > 0 || !this.biOk(i)) return false; const need = UPG_ITEMS[l + 1]; for (const k in need) if ((this.inv[k] || 0) < need[k]) return false; return true; }
   happyBreakdown() {
     let n = 0, pw = 0, wt = 0, sw = 0, po = 0, fi = 0, pk = 0, cr = 0;
     for (let i = 0; i < N * N; i++) { if (this.kind[i] !== K.ZONE || !this.lvl[i]) continue; n++; pw += this.pow[i] ? 1 : 0; wt += this.wat[i] ? 1 : 0; sw += Math.min(1, this.cov.sew[i] * 2); po += Math.min(1, this.cov.police[i] * 2); fi += Math.min(1, this.cov.fire[i] * 2); pk += Math.min(1, this.cov.park[i] * 2); cr += 1 - Math.min(1, this.poll[i] * 1.5); }
@@ -402,7 +409,7 @@ export class Sim {
     this.bt[i] = BI_TIME[this.zone[i]]; this.touch(i); this.emit('placed', { key: 'zone' }); return null;
   }
   biUpgrade(i) {
-    const l = this.lvl[i]; if (!this.bi || this.kind[i] !== K.ZONE || !l || l >= 3 || this.bt[i] > 0) return 'Tidak boleh dinaik taraf';
+    const l = this.lvl[i]; if (!this.bi || this.kind[i] !== K.ZONE || !l || l >= maxLvl(this.zone[i], this.bi) || this.bt[i] > 0) return 'Tidak boleh dinaik taraf';
     if (!this.biOk(i)) return 'Perlu jalan, letrik & air';
     const need = UPG_ITEMS[l + 1]; for (const k in need) if ((this.inv[k] || 0) < need[k]) return `Perlu ${need[k]} ${ITEMS[k].n.toLowerCase()} (ada ${this.inv[k] || 0})`;
     const c = Math.round(BI_COST[this.zone[i]] * 1.5 * l); if (!this.spend(c)) return 'Duit tidak cukup';
@@ -423,7 +430,7 @@ export class Sim {
   serialize() {
     const bis = []; if (this.bi) for (let i = 0; i < N * N; i++) if (this.tx[i] >= 1 || this.bt[i] > 0) bis.push([i, Math.round(this.tx[i]), Math.round(this.bt[i] * 10) / 10]);
     const enc = (a) => { let s = ''; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s); };
-    return { v: 2, entry: this.entry, bi: this.bi, cash: this.cash, keys: this.keys, xp: this.xp, plv: this.plv, bis, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
+    return { v: 2, entry: this.entry, bi: this.bi, cash: this.cash, keys: this.keys, stoBonus: this.stoBonus, xp: this.xp, plv: this.plv, bis, inv: this.inv, queues: this.queues, policies: this.policies, spec: this.spec, sandbox: this.sandbox, rlvl: enc(this.rlvl), blvl: enc(this.blvl), map: this.map.id, money: this.money, t: this.t, month: this.month, tax: this.tax, happy: this.happy, demand: this.demand, hist: this.hist,
       stats: this.stats, mission: this.mission, ach: this.ach, daily: this.daily, won: this.won, weather: this.weather,
       kind: enc(this.kind), zone: enc(this.zone), lvl: enc(this.lvl), vari: enc(this.vari), bld: enc(this.bld), tree: enc(this.tree), own: Array.from(this.own).map((v, i) => v >= 0 && v !== i ? i - v : 0) };
   }
@@ -431,7 +438,7 @@ export class Sim {
     const dec = (s, a) => { const b = atob(s); for (let i = 0; i < a.length; i++) a[i] = b.charCodeAt(i); };
     for (const k of ['kind', 'zone', 'lvl', 'vari', 'bld', 'tree']) if (d[k]) dec(d[k], this[k]);
     this.entry = d.entry ?? -1; if (d.entry === undefined) this.makeEntry();
-    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.bi = !!d.bi; this.cash = d.cash ?? 50; this.keys = d.keys || 0; this.xp = d.xp || 0; this.plv = d.plv || 1; if (d.bis) for (const [i, a, b] of d.bis) { this.tx[i] = a; this.bt[i] = b; } this.inv = d.inv || {}; this.queues = d.queues || {};
+    if (d.rlvl) dec(d.rlvl, this.rlvl); if (d.blvl) dec(d.blvl, this.blvl); this.policies = d.policies || {}; this.spec = d.spec || null; this.sandbox = !!d.sandbox; this.bi = !!d.bi; this.stoBonus = d.stoBonus || 0; this.cash = d.cash ?? 50; this.keys = d.keys || 0; this.xp = d.xp || 0; this.plv = d.plv || 1; if (d.bis) for (const [i, a, b] of d.bis) { this.tx[i] = a; this.bt[i] = b; } this.inv = d.inv || {}; this.queues = d.queues || {};
     for (let i = 0; i < N * N; i++) { if (this.kind[i] === K.ROAD && !this.rlvl[i]) this.rlvl[i] = 1; if (this.kind[i] === K.BLD && !this.blvl[i]) this.blvl[i] = 1; }
     for (const k of ['money', 't', 'month', 'tax', 'happy', 'demand', 'hist', 'stats', 'mission', 'ach', 'daily', 'won']) if (d[k] !== undefined) this[k] = d[k];
     this.stats = Object.assign({ roads: 0, fires: 0, firesOut: 0, floods: 0, lvlUps: 0, taxSum: 0, parks: 0, servs: 0 }, this.stats);

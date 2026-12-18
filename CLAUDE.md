@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v2.2** (lihat v1.2–v2.2 di bawah).
+> Versi semasa: **v2.3** (lihat v1.2–v2.3 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -132,3 +132,15 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - **Fasa 2 (sebahagian):** ikon topi keledar kuning bila naik taraf sedia (`upgReady`: item stor mencukupi), `LV_TITLES` (tajuk Lv1–14) dipaparkan pada lencana level.
 **Tidak dibuat (jujur):** 6 tahap bangunan kediaman (kekal 3 tahap model Kenney), kilang 4 tahap, dulang seret-lepas, jadual data Lv1–14 penuh, lencana Kunci/SimCash berfungsi, tanah berkunci/Dozer, grid 48×32, kelajuan 1x/5x/20x, 6 penasihat watak, Fasa 4–6. Hanya 3 video (Part 2–4) wujud dalam folder simcity; 14 video tidak ada pada mesin ini.
 **Ujian:** t18 baru (jalan bebas + undur, jalan utama + dilindungi, white-out + header + ◀▶, terbiar, panel kebahagiaan). SW cache `bandar-sim-v8`.
+
+
+## v2.3 (2026-12-18) — Fasa 2 (sambungan): 6 tahap kediaman, SimCash, Kunci Emas, terbiar (kebakaran)
+**Video:** kesemua 14 video wujud dalam `C:\Users\meanj\Downloads\simcity` (sebelum ini hanya Part 2–4 dilihat). Dikaji kali ini: Part 1, 5 dan 6 (helaian bingkai tiap 30–40 s; tiada audio). Dilihat: tutorial Eva/Daniel ("sambung bandar ke lebuh raya utama"), pembinaan jalan dengan laluan hijau ikut jari + bar "Two-lane Road", dulang kilang heksagon (4 resipi + 2 slot dengan pemasa & harga SimCash), overlay putih dengan bar anak panah ◀ ▶ & ringkasan ("Ready for upgrade / Abandoned"), gelembung terbiar "Reason: No Fire Safety", overlay trafik "Upgrade Roads Heavy/Moderate". Kemudian Part 10 & 14 (lapisan perkhidmatan: bangunan TIADA liputan diwarna MERAH, diliputi cerah; legenda Coverage/No Coverage; tawaran dagangan jiran; kotak hadiah SimCash). Part 2–4 dilihat sebelum ini; Part 7–9, 11–13 BELUM dikaji.
+**Kod:**
+- Kediaman 6 tahap (Mod Pembina sahaja): `maxLvl(zone, bi)` dalam data.js; `CAP[1]`, `ZPOW/ZWAT[1]`, `BI_RATE`, `UPG_ITEMS` 4–6 dilanjutkan; kit.js ZMAP[1][4..6] guna model pencakar langit Kenney, city.js skala tinggi ×1.12/1.28 untuk tahap 5/6; models.js ZVARS & zoneHeight; ikon di atas bangunan ikut tinggi. Zon C/I kekal 3 tahap; mod klasik kekal 3 tahap.
+- **SimCash** (`sim.cash`): "Siap segera" pembinaan/naik taraf (1 per 20 s baki, butang di panel bangunan) & item dulang pengeluaran (butang 💵 pada barisan); "Beli bahan kurang" untuk naik taraf (1 SimCash/item). Naik level beri +5 SimCash & +1 Kunci Emas.
+- **Kunci Emas** (`sim.keys`): klik pil kunci → +10 stor kekal (maks +30, `stoBonus`, disimpan). Tafsiran SAYA (spesifikasi asal untuk tanah berkunci/Dozer belum dibuat).
+- Terbiar: tambah sebab "Tiada keselamatan kebakaran" (tahap 3+); bar lapisan tunjuk "Sedia naik taraf n".
+- **Lapisan liputan:** bila lapisan (bomba/polis/kesihatan/…/util) dibuka, bangunan zon diwarna merah jika tiada liputan (`syncZones` guna `this.mode`), + legenda dalam bar lapisan.
+**Ujian:** t19 baru (tahap 2–6 paparan, beli bahan, siap segera, kunci→stor, had tahap, sebab kebakaran, serialize). SW cache `bandar-sim-v9`.
+**Belum:** kilang 4 tahap, dulang heksagon bergaya (masih senarai), tanah berkunci/Dozer, grid 48×32, kelajuan 1x/5x/20x, Fasa 4–6, video Part 7–9 & 11–13.
