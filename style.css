@@ -224,3 +224,8 @@ body.bi .info{right:calc(70px + var(--sar))}
 @media(max-height:480px){.b-dock{top:calc(84px + var(--sat));gap:3px}.b-dock button{width:38px;height:38px}.b-left{top:calc(60px + var(--sat));gap:3px}.gl{width:34px;height:34px;font-size:16px}.b-cur .pill{min-height:22px}}
 body.bi #sub{padding-right:62px}
 @media(max-height:480px){.b-dock{top:calc(96px + var(--sat))}.b-dock button{width:34px;height:34px}.b-dock button svg{width:22px;height:22px}body.bi #camBtns{left:calc(56px + var(--sal));top:calc(8px + var(--sat))}body.bi #goal{left:calc(100px + var(--sal))}}
+.layertag small{display:block;opacity:.75;font-size:11px}
+.layertag #lp,.layertag #ln{background:#f08a24;color:#fff;font-weight:700}
+body.bi .layertag{right:auto;left:50%;transform:translateX(-50%);top:104px;background:rgba(18,28,44,.82);backdrop-filter:blur(10px)}
+@media (max-width:700px){body.bi .layertag{top:150px;max-width:calc(100vw - 90px)}}
+@media (max-height:480px){body.bi .layertag{top:92px}}

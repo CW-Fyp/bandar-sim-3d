@@ -7,6 +7,7 @@ import * as M from './models.js';
 import { kit, zoneKit, roadKit } from './kit.js';
 const { ZVARS } = M;
 
+const ZP = 20; // piksel setiap petak pada kanvas zon (lebih tinggi = tepi lebih tajam)
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _y = new THREE.Vector3(0, 1, 0), _c = new THREE.Color();
 export const tw = (i) => [(i % N) - N / 2 + 0.5, ((i / N) | 0) - N / 2 + 0.5];
 const hash = (i, k = 0) => { let h = (i * 374761393 + k * 668265263) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -175,16 +176,26 @@ export class CityView {
     const mk = (res, y, filt) => { const c = document.createElement('canvas'); c.width = c.height = res; const t = new THREE.CanvasTexture(c); t.magFilter = filt; t.minFilter = THREE.LinearFilter; t.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(new THREE.PlaneGeometry(N, N).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
       m.position.y = y; m.renderOrder = 2; this.root.add(m); return { c, x: c.getContext('2d'), t, m }; };
-    this.zov = mk(N * 8, 0.03, THREE.LinearFilter); this.dov = mk(N, 0.09, THREE.LinearFilter); this.dov.m.visible = false; this.dov.m.material.opacity = 0.7; this.mode = null;
+    this.zov = mk(N * ZP, 0.03, THREE.LinearFilter); this.dov = mk(N, 0.09, THREE.LinearFilter); this.dov.m.visible = false; this.dov.m.material.opacity = 0.7; this.mode = null;
     this.zov.m.material.toneMapped = true;
   }
   drawZoneTile(i) {
-    const s = this.sim, x = (i % N) * 8, z = ((i / N) | 0) * 8, g = this.zov.x; g.clearRect(x, z, 8, 8);
-    if (s.flood[i] > 0) { g.fillStyle = 'rgba(40,120,200,.75)'; g.fillRect(x, z, 8, 8); return; }
-    if (s.kind[i] === K.ZONE && !s.lvl[i]) { g.fillStyle = ZCOL[s.zone[i]] + '66'; g.fillRect(x + 0.5, z + 0.5, 7, 7); g.strokeStyle = ZCOL[s.zone[i]] + 'dd'; g.lineWidth = 1; g.strokeRect(x + 1, z + 1, 6, 6); }
-    else if (s.kind[i] === K.RUBBLE) { g.fillStyle = 'rgba(60,50,45,.8)'; g.fillRect(x, z, 8, 8); }
+    const s = this.sim, P = ZP, x = (i % N) * P, z = ((i / N) | 0) * P, g = this.zov.x; g.clearRect(x, z, P, P);
+    if (s.flood[i] > 0) { g.fillStyle = 'rgba(40,120,200,.75)'; g.fillRect(x, z, P, P); return; }
+    if (s.kind[i] === K.ZONE && !s.lvl[i]) { g.fillStyle = ZCOL[s.zone[i]] + '66'; g.fillRect(x + 1, z + 1, P - 2, P - 2); g.strokeStyle = ZCOL[s.zone[i]] + 'dd'; g.lineWidth = 2; g.strokeRect(x + 2, z + 2, P - 4, P - 4); }
+    else if (s.kind[i] === K.RUBBLE) { g.fillStyle = 'rgba(60,50,45,.8)'; g.fillRect(x, z, P, P); }
   }
-  setMode(mode) { this.mode = mode; this.dov.m.visible = !!mode; if (mode) this.drawData(); }
+  setMode(mode, extra = []) { this.mode = mode; this.dov.m.visible = !!mode; this.extraW = extra; this.whiteOut(!!mode); if (mode) this.drawData(); }
+  // "White-out": bahan dunia ditukar jadi putih kapur supaya warna lapisan menonjol (bayang kekal)
+  whiteOut(on) {
+    const mats = new Set(), want = (o) => { if (!o.material || o.isPoints || o.isLine || o.renderOrder >= 2 || o.visible === false) return; for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial) mats.add(m); };
+    this.root.traverse(want); for (const e of this.extraW || []) e.traverse(want);
+    this.wsave = this.wsave || new Map();
+    for (const m of mats) {
+      if (on) { if (!this.wsave.has(m)) this.wsave.set(m, { c: m.color.clone(), map: m.map, em: m.emissiveMap, ei: m.emissiveIntensity, e: m.emissive ? m.emissive.clone() : null }); m.color.set(0xdde2e6); m.map = null; if ('emissiveMap' in m) { m.emissiveMap = null; m.emissive.set(0x1a1c1e); } m.needsUpdate = true; }
+      else { const o = this.wsave.get(m); if (o) { m.color.copy(o.c); m.map = o.map; if ('emissiveMap' in m) { m.emissiveMap = o.em; m.emissiveIntensity = o.ei; if (o.e) m.emissive.copy(o.e); } m.needsUpdate = true; this.wsave.delete(m); } }
+    }
+  }
   drawData() {
     const s = this.sim, g = this.dov.x, img = g.createImageData(N, N), m = this.mode;
     const ramp = (v, good) => { v = Math.max(0, Math.min(1, v)); if (good) v = 1 - v; return [Math.round(60 + 195 * v), Math.round(200 - 150 * v), Math.round(80 - 40 * v)]; };
@@ -273,16 +284,19 @@ export class CityView {
       icon((x) => { x.fillStyle = '#636e72'; x.fillRect(22, 12, 20, 40); x.fillStyle = '#fff'; for (let k = 0; k < 3; k++) x.fillRect(30, 16 + k * 13, 4, 8); }),
       icon((x) => { x.fillStyle = '#2ecc71'; x.fillRect(18, 22, 28, 22); x.fillStyle = '#1e8449'; x.fillRect(18, 22, 28, 6); x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.moveTo(24, 34); x.lineTo(30, 40); x.lineTo(41, 27); x.stroke(); }),
       icon((x) => { x.fillStyle = '#f1c40f'; x.beginPath(); x.arc(32, 32, 17, 0, 7); x.fill(); x.strokeStyle = '#b7791f'; x.lineWidth = 3; x.stroke(); x.fillStyle = '#8a5a00'; x.font = 'bold 22px sans-serif'; x.textAlign = 'center'; x.fillText('$', 32, 40); }),
-      icon((x) => { x.fillStyle = '#e67e22'; x.beginPath(); x.moveTo(32, 14); x.lineTo(50, 46); x.lineTo(14, 46); x.closePath(); x.fill(); x.fillStyle = '#fff'; x.fillRect(30, 24, 4, 12); x.fillRect(30, 39, 4, 4); })];
+      icon((x) => { x.fillStyle = '#e67e22'; x.beginPath(); x.moveTo(32, 14); x.lineTo(50, 46); x.lineTo(14, 46); x.closePath(); x.fill(); x.fillStyle = '#fff'; x.fillRect(30, 24, 4, 12); x.fillRect(30, 39, 4, 4); }),
+      icon((x) => { x.fillStyle = '#c0392b'; x.beginPath(); x.moveTo(32, 12); x.lineTo(50, 30); x.lineTo(44, 30); x.lineTo(44, 50); x.lineTo(20, 50); x.lineTo(20, 30); x.lineTo(14, 30); x.closePath(); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath(); x.moveTo(26, 34); x.lineTo(38, 46); x.moveTo(38, 34); x.lineTo(26, 46); x.stroke(); }),
+      icon((x) => { x.fillStyle = '#f9c80e'; x.beginPath(); x.arc(32, 36, 16, Math.PI, 0); x.closePath(); x.fill(); x.fillRect(14, 36, 36, 6); x.fillRect(28, 16, 8, 10); x.strokeStyle = '#8a6a00'; x.lineWidth = 2; x.strokeRect(14, 36, 36, 6); })];
     this.icons = tex.map((t, ti) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(600 * 3), 3));
       const p = new THREE.Points(g, new THREE.PointsMaterial({ map: t, size: ti >= 4 ? 0.85 : 0.55, sizeAttenuation: true, transparent: true, alphaTest: 0.2, depthWrite: false, toneMapped: false })); p.frustumCulled = false; p.renderOrder = 6; this.root.add(p); return p; });
   }
   syncIcons() {
-    const s = this.sim, L = [[], [], [], [], [], []];
+    const s = this.sim, L = [[], [], [], [], [], [], [], []];
     for (const k in s.queues) { const a = +k; if (s.readyCount(a) > 0 && s.prodKind(a)) { const [x, z] = tw(a); L[3].push(x + 0.5, 1.5, z + 0.5); } }
     for (let i = 0; i < N * N; i++) {
       if (s.kind[i] !== K.ZONE && !(s.kind[i] === K.BLD && s.own[i] === i)) continue;
       if (s.bi && s.kind[i] === K.ZONE && (s.bt[i] > 0 || s.biReady(i))) { const [bx, bz] = tw(i); (s.bt[i] > 0 ? L[5] : L[4]).push(bx + 0.5, [1.0, 2.3, 3.0, 4.6][s.lvl[i]] + 0.4, bz + 0.5); }
+      if (s.bi && s.kind[i] === K.ZONE && s.lvl[i]) { const [ax, az] = tw(i), ay = [1.0, 2.3, 3.0, 4.6][s.lvl[i]] + 0.4; if (s.isAband(i)) L[6].push(ax + 0.5, ay + 0.9, az + 0.5); else if (s.upgReady(i)) L[7].push(ax + 0.5, ay + 0.9, az + 0.5); }
       const conn = s.connT && s.connT[i] >= 0;
       const hh = s.kind[i] === K.ZONE ? [0.2, 0.8, 1.5, 3.2][s.lvl[i]] : 1.2;
       const [x, z] = tw(i);
@@ -305,6 +319,7 @@ export class CityView {
     for (const dx of [-1.55, 1.55]) { const e = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.02, LEN), new THREE.MeshBasicMaterial({ color: 0xdfe6ea })); e.position.set(X + dx, 0.37, 0); g.add(e); }
     const NC = 16, cars = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.36, 1.1), new THREE.MeshLambertMaterial({ color: 0xffffff }), NC); const cols = [0xe74c3c, 0x3498db, 0xf1c40f, 0xecf0f1, 0x2ecc71, 0x9b59b6, 0xe67e22];
     this.hwCars = []; for (let k = 0; k < NC; k++) { const dir = k % 2 ? 1 : -1; this.hwCars.push({ z: (k / NC) * LEN - LEN / 2, v: 5 + (k * 7 % 5), dir, x: X + dir * 0.6 }); cars.setColorAt(k, _c.setHex(cols[k % cols.length])); }
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.5, 1.0), new THREE.MeshLambertMaterial({ color: 0x3f464e })); ramp.position.set(-N / 2 - 0.35, 0.1, 0); ramp.visible = false; g.add(ramp); this.hwRamp = ramp;
     cars.instanceMatrix.setUsage(THREE.DynamicDrawUsage); cars.frustumCulled = false; g.add(cars); this.hwMesh = cars; this.hwLen = LEN; this.hw = g; this.scene.add(g);
   }
   hwTick(dt) {
@@ -312,7 +327,7 @@ export class CityView {
   }
   update(dt, night, now) {
     this.time = now; this.night = night; const s = this.sim;
-    if (s.bi && !this.hw) this.makeHighway(); if (this.hw) { this.hw.visible = !!s.bi; if (s.bi) this.hwTick(dt); }
+    if (!this.hw) this.makeHighway(); this.hw.visible = true; this.hwTick(dt); if (s.entry >= 0) { this.hwRamp.visible = true; this.hwRamp.position.z = s.entry - N / 2 + 0.5; } else this.hwRamp.visible = false;
     if (s.dirty.size && now - this.lastSync > 0.2) {
       for (const i of s.dirty) this.drawZoneTile(i);
       this.zov.t.needsUpdate = true; s.dirty.clear(); this.lastSync = now;
@@ -330,6 +345,6 @@ export class CityView {
     this.zov.m.material.color.setScalar(1 - night * 0.5);
     for (const m of kit.night) m.emissiveIntensity = night * 0.9 + 0.01; this.mats.winR.emissiveIntensity = night * 0.9; this.mats.winO.emissiveIntensity = night * 1.0 + 0.02;
     this.emitters(dt); this.fxTick(dt);
-    this.iconT = (this.iconT || 0) + dt; if (this.iconT > 1) { this.iconT = 0; this.syncIcons(); if (this.mode) this.drawData(); }
+    this.iconT = (this.iconT || 0) + dt; if (this.iconT > 1) { this.iconT = 0; this.syncIcons(); if (this.mode) { this.drawData(); this.whiteOut(true); } }
   }
 }

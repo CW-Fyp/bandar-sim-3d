@@ -1,5 +1,5 @@
 // Service worker: simpan semua fail supaya game boleh dimain offline selepas dipasang.
-const CACHE = 'bandar-sim-v7';
+const CACHE = 'bandar-sim-v8';
 const FILES = ['./', './index.html', './style.css', './manifest.webmanifest',
   './js/main.js', './js/data.js', './js/world.js', './js/models.js', './js/sim.js', './js/city.js', './js/traffic.js', './js/audio.js', './js/save.js', './js/kit.js', './js/advisor.js', './js/peds.js',
   './vendor/addons/loaders/GLTFLoader.js', './vendor/addons/utils/BufferGeometryUtils.js',

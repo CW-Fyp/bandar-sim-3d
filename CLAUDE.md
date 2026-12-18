@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v2.1** (lihat v1.2–v2.1 di bawah).
+> Versi semasa: **v2.2** (lihat v1.2–v2.2 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -119,3 +119,16 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - `city.js`: `makeHighway()/hwTick()` — lebuh raya serantau (papak + garis + 16 kereta instanced dua hala) di tepi kiri grid, hanya jika `sim.bi`.
 **Belum (jadual fasa lain / diketahui):** peluasan tanah berkunci + Dozer parts (F4), kamera 22°–72° tepat spek, orientasi jalan lebuh raya tiada simpang masuk ke jalan bandar (jalan pemain belum disambung dengan lebuh raya), tiada perhentian kereta di persimpangan, SimCash/Kunci belum digunakan, grid kekal 64×64 (spek 48×32), HUD tidak dipaparkan dalam mod zon klasik.
 **Ujian:** t17 baru (HUD pada 1280×720, 390×844, 844×390: dok 6 butang, sub-menu, peti masuk, lencana, stor, lebuh raya wujud) + suite penuh. Pembetulan semasa ujian: kelas `hidden` menyembunyikan HUD; Escape membuka menu; `stoCap` awal 50 (kini 30); jalur kelajuan bertindih mata wang di potret (dialih ke bawah); kamera +/- bertindih ikon kiri di landskap; dok bertindih sub-menu (padding kanan).
+
+
+## v2.2 (2026-12-18) — jalan mudah, jalan utama, Fasa 2–3 (sebahagian), render lebih tajam
+**Permintaan pengguna:** (1) jalan susah dibuat sebab auto-align bentuk-L bertukar bila seret; (2) tiap peta ada satu jalan utama dari luar (macam lebuh raya) masuk ke bandar; (3) render/peta nampak berkotak-kotak/pixelated; (4) betulkan kelemahan Fasa 1; (5) teruskan Fasa 2 & 3.
+**Dibuat:**
+- **Alat jalan bebas** (`extendPath` dalam main.js): laluan mengikut jari petak demi petak (4-sambungan), selekoh di mana jari belok; gerak balik ke petak sebelumnya = undur/padam. Tiada lagi tekaan bentuk-L.
+- **Jalan utama** (`sim.makeEntry/isMain`, `sim.entry`): 8 petak jalan T3 dari tepi kiri grid pada baris paling sesuai (elak bukit/bangunan, tepi air kena penalti), disambung ke lebuh raya melalui `hwRamp` (city.js). Tidak boleh dirobohkan. Disimpan dalam `entry`; simpanan lama dapat entry baru. Lebuh raya kini nampak dalam SEMUA mod.
+- **Render:** composer guna MSAA 4x (`samples:4`, tepi bangunan tak lagi bergerigi), bayang 4096 (PC), pixel ratio maks 2 (PC)/1.75 (phone), kanvas zon 20 px/petak (dulu 8, kabur), rupa bumi 3 bucu/petak (R=3).  **PERHATIAN:** jangan letak komen `//` pada baris yang sama dengan kod di main.js (komen pernah menelan `composer.addPass(RenderPass)` → skrin hitam).
+- **Kamera:** condong dikunci 22°–72° (0.384–1.257 rad).
+- **Fasa 3 (sebahagian):** overlay *white-out* (`CityView.whiteOut`: bahan dunia jadi putih kapur bila lapisan dibuka, dipulihkan bila tutup); bar lapisan atas-tengah dengan ◀ ▶ + statistik liputan/terbiar; **terbiar** (`sim.ab`, `abandonReason`, `isAband`: tiada jalan/letrik/air; tahap 3 perlu kumbahan, tahap 3 kediaman perlu polis; 40 s berterusan → terbiar, tiada cukai, ikon merah; pulih bila sebab hilang); panel **kebahagiaan** (klik pil emoji → `happyBreakdown`).
+- **Fasa 2 (sebahagian):** ikon topi keledar kuning bila naik taraf sedia (`upgReady`: item stor mencukupi), `LV_TITLES` (tajuk Lv1–14) dipaparkan pada lencana level.
+**Tidak dibuat (jujur):** 6 tahap bangunan kediaman (kekal 3 tahap model Kenney), kilang 4 tahap, dulang seret-lepas, jadual data Lv1–14 penuh, lencana Kunci/SimCash berfungsi, tanah berkunci/Dozer, grid 48×32, kelajuan 1x/5x/20x, 6 penasihat watak, Fasa 4–6. Hanya 3 video (Part 2–4) wujud dalam folder simcity; 14 video tidak ada pada mesin ini.
+**Ujian:** t18 baru (jalan bebas + undur, jalan utama + dilindungi, white-out + header + ◀▶, terbiar, panel kebahagiaan). SW cache `bandar-sim-v8`.

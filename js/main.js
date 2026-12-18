@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ITEMS, BI_COST, BI_TIME, UPG_ITEMS } from './data.js';
+import { ITEMS, BI_COST, BI_TIME, UPG_ITEMS, LV_TITLES } from './data.js';
 import { N, E, B, Z, ZNAME, CAP, COST, BLD, BKEYS, MAPS, RANKS, WIN_POP, MISSIONS, DAILY, ACH, ACTIONS, DEFAULT_KEYS, MONTHS, RLV, POLICIES, SPECS, SEASON_N, seasonOf, canUpgrade } from './data.js';
 import { advise, stallWhy as stallWhy0 } from './advisor.js';
 const stallWhy = (z) => stallWhy0(G.sim, z);
@@ -37,7 +37,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 2000);
 scene.fog = new THREE.Fog('#bfe3ff', 80, 320);
 const hemi = new THREE.HemisphereLight('#cfe8ff', '#5c6b3a', 0.9); scene.add(hemi);
-const sun = new THREE.DirectionalLight('#fff2d6', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
+const sun = new THREE.DirectionalLight('#fff2d6', 2.4); sun.castShadow = true; sun.shadow.mapSize.set(isTouch ? 2048 : 4096, isTouch ? 2048 : 4096); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun, sun.target);
 const mats = makeMaterials();
 { // peta persekitaran ringkas (langit kecerunan) untuk pantulan kaca
   const c = document.createElement('canvas'); c.width = 256; c.height = 128; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 128);
@@ -47,18 +47,19 @@ const mats = makeMaterials();
 }
 const sky = buildSky(); scene.add(sky);
 const water = buildWater(); scene.add(water);
-const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
+// MSAA pada sasaran composer: tanpa ini tepi bangunan berkotak-kotak
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 })); composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.2, 0.5, 0.85); composer.addPass(bloom); composer.addPass(new OutputPass());
 let quality = ST.quality === 'low' ? 'low' : 'high';
 
 function resize() {
   const w = innerWidth, h = innerHeight; camera.aspect = w / h; camera.updateProjectionMatrix();
-  const dpr = window.devicePixelRatio || 1; renderer.setPixelRatio(quality === 'high' ? Math.min(dpr, isTouch ? 1.5 : 1.75) : Math.min(dpr, 1) * (isTouch ? 0.85 : 1));
+  const dpr = window.devicePixelRatio || 1; renderer.setPixelRatio(quality === 'high' ? Math.min(dpr, isTouch ? 1.75 : 2) : Math.min(dpr, 1) * (isTouch ? 0.85 : 1));
   renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
   if (G.view) for (const s of [G.view.fxAdd, G.view.fxN]) s.p.material.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360));
 }
 function setQuality(q, auto = false) {
-  quality = q; const sh = q === 'high'; sun.castShadow = sh; renderer.shadowMap.enabled = sh;
+  quality = q; const sh = q === 'high'; for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = sh ? 4 : 0; rt.dispose(); } sun.castShadow = sh; renderer.shadowMap.enabled = sh;
   scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); });
   if (G.traffic) G.traffic.setCap(carCap()); if (G.peds) G.peds.setCap(q === 'low' ? 40 : 90); resize();
   if (auto) toast('Grafik diturunkan ke RENDAH supaya lebih lancar');
@@ -111,11 +112,11 @@ function placeCamera(dt) {
   camera.position.set(cam.x + Math.sin(cam.yaw) * cp * cam.dist, Math.sin(cam.pitch) * cam.dist + 0.5, cam.z + Math.cos(cam.yaw) * cp * cam.dist);
   camera.lookAt(cam.x, 0, cam.z);
 }
-function clampCam() { const L = N / 2 + 6; cam.tx = clamp(cam.tx, -L, L); cam.tz = clamp(cam.tz, -L, L); cam.tdist = clamp(cam.tdist, 5, 85); cam.tpitch = clamp(cam.tpitch, 0.38, 1.4); }
+function clampCam() { const L = N / 2 + 6; cam.tx = clamp(cam.tx, -L, L); cam.tz = clamp(cam.tz, -L, L); cam.tdist = clamp(cam.tdist, 5, 85); cam.tpitch = clamp(cam.tpitch, 0.384, 1.257); }
 function camAct(a, amt = 1) {
   if (a === 'rotL') cam.tyaw += 0.35 * amt; if (a === 'rotR') cam.tyaw -= 0.35 * amt; if (a === 'zin') cam.tdist *= Math.pow(0.82, amt); if (a === 'zout') cam.tdist /= Math.pow(0.82, amt);
   if (a === 'tiltU') cam.tpitch += 0.12 * amt; if (a === 'tiltD') cam.tpitch -= 0.12 * amt;
-  if (a === 'tilt') { const p = [0.55, 0.85, 1.25]; const i = p.findIndex((v) => v > cam.tpitch + 0.05); cam.tpitch = p[i < 0 ? 0 : i]; }
+  if (a === 'tilt') { const p = [0.5, 0.85, 1.2]; const i = p.findIndex((v) => v > cam.tpitch + 0.05); cam.tpitch = p[i < 0 ? 0 : i]; }
   if (['up', 'down', 'left', 'right'].includes(a)) { const s = cam.dist * 0.04 * amt, fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
     if (a === 'up') { cam.tx += fx * s; cam.tz += fz * s; } if (a === 'down') { cam.tx -= fx * s; cam.tz -= fz * s; } if (a === 'left') { cam.tx += fz * s; cam.tz -= fx * s; } if (a === 'right') { cam.tx -= fz * s; cam.tz += fx * s; } }
   clampCam();
@@ -171,12 +172,21 @@ $('toolX').onclick = () => { SFX.click(); setTool(null); };
 
 // ---------- Input penunjuk ----------
 const ptrs = new Map(); let pending = null, drag = null, gest = null, tapInfo = null;
+// Lanjutkan laluan jalan 4-sambungan ke petak t. Gerak ke petak sebelumnya = undur (buang).
+function extendPath(t) {
+  const P = drag.path; let cx = P[P.length - 1] % N, cz = (P[P.length - 1] / N) | 0, guard = 0;
+  while ((cx !== t.x || cz !== t.z) && guard++ < 200) {
+    const dx = t.x - cx, dz = t.z - cz;
+    // langkah ikut paksi yang lebih jauh dari petak terakhir (garisan lurus bertangga)
+    if (Math.abs(dx) >= Math.abs(dz)) cx += Math.sign(dx); else cz += Math.sign(dz);
+    const id = cz * N + cx, k = P.lastIndexOf(id);
+    if (k >= 0) P.length = k + 1; else P.push(id);
+  }
+}
 function previewDrag() {
   if (!drag) return; const { a, b } = drag; const list = [];
-  if (tool.t === 'road') { // laluan bentuk L
-    const dx = Math.sign(b.x - a.x), dz = Math.sign(b.z - a.z), horiz = Math.abs(b.x - a.x) >= Math.abs(b.z - a.z);
-    let x = a.x, z = a.z; const push = () => { if (x >= 0 && z >= 0 && x < N && z < N) list.push(z * N + x); };
-    push(); if (horiz) { while (x !== b.x) { x += dx; push(); } while (z !== b.z) { z += dz; push(); } } else { while (z !== b.z) { z += dz; push(); } while (x !== b.x) { x += dx; push(); } }
+  if (tool.t === 'road') { // laluan bebas: ikut jari, selekoh di mana jari belok; undur = padam
+    for (const p of drag.path) if (p >= 0 && p < N * N) list.push(p);
   } else { const x0 = clamp(Math.min(a.x, b.x), 0, N - 1), x1 = clamp(Math.max(a.x, b.x), 0, N - 1), z0 = clamp(Math.min(a.z, b.z), 0, N - 1), z1 = clamp(Math.max(a.z, b.z), 0, N - 1);
     for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) list.push(z * N + x); }
   drag.list = list.slice(0, 900); const s = G.sim;
@@ -244,7 +254,7 @@ canvas.addEventListener('pointerdown', (e) => {
   if (ptrs.size === 2) { drag = null; G.view.showTiles([], '#fff'); const [p, q] = [...ptrs.values()]; gest = { d: Math.hypot(p.x - q.x, p.y - q.y), a: Math.atan2(q.y - p.y, q.x - p.x), m: groundAt((p.x + q.x) / 2, (p.y + q.y) / 2) }; return; }
   if (ptrs.size > 2) return;
   if (e.button === 0 && pending && tool.t) { const keep = pending.t === 'bld'; setPending(null); if (!keep) G.view.showTiles([], '#fff'); }
-  if (e.button === 0 && (tool.t === 'road' || tool.t === 'zone' || tool.t === 'bull')) { const t = tileAt(e.clientX, e.clientY); if (t) { drag = { a: t, b: t }; previewDrag(); } }
+  if (e.button === 0 && (tool.t === 'road' || tool.t === 'zone' || tool.t === 'bull')) { const t = tileAt(e.clientX, e.clientY); if (t) { drag = { a: t, b: t, path: [t.z * N + t.x] }; previewDrag(); } }
   if (e.button === 0 && tool.t === 'bld') ghostAt(tileAt(e.clientX, e.clientY));
   if (e.button === 0 && !tool.t) tapInfo = { g: groundAt(e.clientX, e.clientY) };
 });
@@ -257,7 +267,7 @@ canvas.addEventListener('pointermove', (e) => {
     const m = groundAt((a.x + b.x) / 2, (a.y + b.y) / 2); if (m && gest.m) { cam.tx += gest.m.x - m.x; cam.tz += gest.m.z - m.z; cam.x = cam.tx; cam.z = cam.tz; placeCamera(1); }
     gest.m = groundAt((a.x + b.x) / 2, (a.y + b.y) / 2); clampCam(); return; }
   if (p.b === 2) { cam.tyaw -= (e.clientX - px) * 0.008; cam.tpitch += (e.clientY - py) * 0.005; clampCam(); return; }
-  if (drag) { const t = tileAt(e.clientX, e.clientY); if (t && (t.x !== drag.b.x || t.z !== drag.b.z)) { drag.b = t; previewDrag(); } return; }
+  if (drag) { const t = tileAt(e.clientX, e.clientY); if (t && (t.x !== drag.b.x || t.z !== drag.b.z)) { if (tool.t === 'road') extendPath(t); drag.b = t; previewDrag(); } return; }
   if (tool.t === 'bld' && p.b === 0) { ghostAt(tileAt(e.clientX, e.clientY)); return; }
   if (p.b === 1 || (p.b === 0 && !tool.t)) { const g0 = groundAt(px, py), g1 = groundAt(e.clientX, e.clientY); if (g0 && g1) { cam.tx += g0.x - g1.x; cam.tz += g0.z - g1.z; cam.x = cam.tx; cam.z = cam.tz; clampCam(); } }
 });
@@ -301,7 +311,7 @@ function showInfo(i) {
     <div class="kv" style="margin-top:8px"><span>Polis</span><b>${pct(s.cov.police[a])}</b><span>Bomba</span><b>${pct(s.cov.fire[a])}</b><span>Kesihatan</span><b>${pct(s.cov.health[a])}</b><span>Pendidikan</span><b>${pct(s.cov.edu[a])}</b></div>`;
   if (k === K.ZONE) { const z = s.zone[a], l = s.lvl[a];
     h = `<h4>${l ? ['', 'Rumah', 'Kedai', 'Kilang'][z] + ' tahap ' + l : 'Zon ' + ZNAME[z] + ' kosong'}</h4><div class="sub2">${l ? (z === 1 ? CAP[1][l] + ' penduduk' : CAP[z][l] + ' pekerjaan') : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : stallWhy(z)}</div>${chips}${env}`;
-    if (s.bi) { const rd = Math.floor(s.tx[a]); h = h.replace(/<div class="sub2">.*?<\/div>/, `<div class="sub2">${s.bt[a] > 0 ? (l ? 'Dinaik taraf' : 'Sedang dibina') + ': ' + Math.ceil(s.bt[a]) + ' s lagi' : l ? 'Cukai terkumpul: ' + money(rd) + ' / ' + money(Math.round(s.biRate(a) * 100)) : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : 'Tanah kosong — sedia dibina'}</div>`);
+    if (s.bi) { const rd = Math.floor(s.tx[a]); h = h.replace(/<div class="sub2">.*?<\/div>/, `<div class="sub2">${s.bt[a] > 0 ? (l ? 'Dinaik taraf' : 'Sedang dibina') + ': ' + Math.ceil(s.bt[a]) + ' s lagi' : l && s.isAband(a) ? '⚠️ Bangunan terbiar — sebab: ' + (s.abandonReason(a) || 'pulih…') : l && s.abandonReason(a) ? '⚠️ ' + s.abandonReason(a) + ' — akan terbiar ' + Math.max(0, Math.ceil(40 - s.ab[a])) + ' s lagi' : l ? 'Cukai terkumpul: ' + money(rd) + ' / ' + money(Math.round(s.biRate(a) * 100)) : !conn ? 'Perlu bersebelahan jalan' : !s.pow[a] || !s.wat[a] ? 'Menunggu letrik & air' : 'Tanah kosong — sedia dibina'}</div>`);
       if (s.bt[a] > 0) acts = `<button disabled>Sedang bekerja…</button>`; else if (!l) acts = `<button class="primary" data-act="bbuild">Bina · ${money(BI_COST[z])} · ${BI_TIME[z]} s</button>`;
       else acts = (rd >= 1 ? `<button class="primary" data-act="bcol">Kutip ${money(rd)}</button>` : '') + (l < 3 ? `<button data-act="bupg">Naik taraf · ${Object.entries(UPG_ITEMS[l + 1]).map(([k, n]) => n + ' ' + ITEMS[k].n.toLowerCase()).join(' + ')} + ${money(Math.round(BI_COST[z] * 1.5 * l))}</button>` : '<button disabled>Tahap maksimum</button>'); acts += `<button class="danger" data-act="bull">Roboh</button>`; }
     else acts = undoBtn() + `<button class="danger" data-act="bull">Roboh</button>`; }
@@ -417,7 +427,15 @@ function openLayers() {
   openPanel(`<h2>Lapisan data</h2><p>Lihat masalah bandar dengan warna. Hijau = baik, merah = buruk.</p><div class="lgrid">${LAYERS.map(([k, n]) => `<button data-layer="${k}" class="${G.view.mode === k ? 'on' : ''}">${n}</button>`).join('')}<button data-layer="">Tutup lapisan</button></div><div class="row end"><button class="primary" data-close>Selesai</button></div>`);
   $('panelBody').onclick = (e) => { const b = e.target.closest('[data-layer]'); if (!b) return; SFX.tab(); setLayer(b.dataset.layer || null); closePanel(); };
 }
-function setLayer(m) { G.view.setMode(m); $('layerTag').classList.toggle('hidden', !m); if (m) $('layerTag').innerHTML = `<b>${LAYERS.find((l) => l[0] === m)[1]}</b><button id="lx">Tutup</button>`; const lx = $('lx'); if (lx) lx.onclick = () => setLayer(null); }
+function layerStat(m, s) {
+  if (m === 'util') return `Letrik ${Math.round(s.powUse)}/${Math.round(s.powSup)} · Air ${Math.round(s.watUse)}/${Math.round(s.watSup)}`;
+  let n = 0, ok = 0, ab = 0; for (let i = 0; i < N * N; i++) { if (s.kind[i] !== K.ZONE || !s.lvl[i]) continue; n++; if (s.isAband(i)) ab++; if (s.cov[m] && s.cov[m][i] > 0.05) ok++; }
+  return s.cov[m] ? `Diliputi ${ok}/${n} bangunan${ab ? ' · Terbiar ' + ab : ''}` : (ab ? `Terbiar ${ab}` : '');
+}
+function setLayer(m) { G.view.setMode(m); $('layerTag').classList.toggle('hidden', !m); if (m) { const k = LAYERS.findIndex((l) => l[0] === m); $('layerTag').innerHTML = `<button id="lp">◀</button><div><b>${LAYERS[k][1]}</b><small id="lst">${layerStat(m, G.sim)}</small></div><button id="ln">▶</button><button id="lx">Tutup</button>`; $('lp').onclick = () => setLayer(LAYERS[(k + LAYERS.length - 1) % LAYERS.length][0]); $('ln').onclick = () => setLayer(LAYERS[(k + 1) % LAYERS.length][0]); } const lx = $('lx'); if (lx) lx.onclick = () => setLayer(null); }
+setInterval(() => { const e = $('lst'); if (e && G.view && G.view.mode) e.textContent = layerStat(G.view.mode, G.sim); }, 1000);
+$('bHap').parentElement.onclick = () => { SFX.click(); const s = G.sim; openPanel(`<h2>Kebahagiaan ${Math.round(s.happy)}%</h2><p>Faktor yang mempengaruhi kegembiraan warga.</p>${s.happyBreakdown().map(([n, v]) => `<div class="pol"><div class="grow"><b>${n}</b><div class="meter"><i style="width:${Math.round(v * 100)}%;background:${v > 0.7 ? '#3fbf5a' : v > 0.4 ? '#f5a623' : '#e5534b'}"></i></div></div><b>${Math.round(v * 100)}%</b></div>`).join('')}<div class="row end"><button data-close>Tutup</button></div>`); };
+
 function openPause() {
   pauseFor();
   openPanel(`<h2>Menu</h2><div class="list"><button class="primary" data-p="resume">Sambung main</button><button class="ghost" data-p="save">Simpan sekarang</button><button class="ghost" data-p="cities">Bandar saya & kawan</button><button class="ghost" data-p="settings">Tetapan</button><button class="ghost" data-p="help">Cara bermain</button><button class="ghost" data-p="exit">Simpan & keluar ke menu</button></div>`);
@@ -641,7 +659,7 @@ function biHud(s) {
 }
 $('bDock').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; SFX.tab(); closeInfo(); const d = b.dataset.d;
   if (d === 'road') pickCat('road'); else if (d === 'res') { openCat = null; renderSub(); setTool('zone', 1); toast('Zon Kediaman — seret untuk zon, kemudian ketik petak untuk Bina'); } else if (d === 'fac') { openCat = null; renderSub(); setTool('zone', 3); toast('Zon Industri — seret untuk zon, kemudian ketik petak untuk Bina'); } else pickCat(d === 'com' ? 'prod' : d); };
-$('bBadge').onclick = () => { SFX.click(); const s = G.sim; const nx = BKEYS.filter((k) => BLD[k].unlock <= s.plv * 450 + 50 && BLD[k].unlock > s.prog).map((k) => BLD[k].n); toast(`Level ${s.plv} — XP ${Math.floor(s.xp)}/${s.xpNeed()}` + (nx.length ? ' · Level depan: ' + nx.slice(0, 3).join(', ') : '')); };
+$('bBadge').onclick = () => { SFX.click(); const s = G.sim; const nx = BKEYS.filter((k) => BLD[k].unlock <= s.plv * 450 + 50 && BLD[k].unlock > s.prog).map((k) => BLD[k].n); toast(`Level ${s.plv} · ${LV_TITLES[Math.min(14, s.plv)]} — XP ${Math.floor(s.xp)}/${s.xpNeed()}` + (nx.length ? ' · Level depan: ' + nx.slice(0, 3).join(', ') : '')); };
 $('bbCol').onclick = () => { SFX.click(); const r = G.sim.biCollectAll(); if (!r.n) toast('Tiada cukai untuk dikutip lagi', 'bad'); };
 $('bbSet').onclick = () => { SFX.click(); $('bPause').click(); }; $('bbNb').onclick = () => { SFX.click(); openCities(); }; $('bbIn').onclick = () => { SFX.click(); openCity('tip'); };
 $('bStoP').onclick = () => { SFX.click(); openCity('stor'); }; $('bMoneyP').onclick = () => { SFX.click(); openBudget(); }; $('bCashP').onclick = () => toast('SimCash diperoleh daripada Pencapaian (Rumah Datuk Bandar — Fasa 4)');

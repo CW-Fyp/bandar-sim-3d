@@ -180,3 +180,5 @@ export const UPG_ITEMS = { 2: { paku: 2, papan: 2 }, 3: { bata: 2, pita: 2 } };
 
 // Mod Pembina
 export const BI_COST = [0, 150, 260, 400], BI_TIME = [0, 20, 30, 45], BI_RATE = [0, 1.6, 4.5, 11], BI_CAP = 100;
+
+export const LV_TITLES = ['', 'Perkampungan', 'Pekan Kecil', 'Pekan', 'Pekan Besar', 'Bandar Kecil', 'Bandar', 'Bandar Besar', 'Bandar Raya Kecil', 'Bandar Raya', 'Bandar Raya Besar', 'Metropolis Kecil', 'Metropolis', 'Metropolis Besar', 'Megapolis'];

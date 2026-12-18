@@ -124,7 +124,7 @@ export function buildTerrain(map, terr) {
     }
     ch[z * C + x] = flat ? (wet ? -0.22 : 0) : s / Math.max(k, 1);
   }
-  const R = 2, V = E * R + 1, pos = new Float32Array(V * V * 3), col = new Float32Array(V * V * 3);
+  const R = 3, V = E * R + 1, pos = new Float32Array(V * V * 3), col = new Float32Array(V * V * 3);
   const half = N / 2 + B;
   const grass = new THREE.Color('#5d9b3a'), grass2 = new THREE.Color('#82b347'), dry = new THREE.Color('#a9b65a');
   const sand = new THREE.Color('#e8d59e'), rock = new THREE.Color('#8a8577'), dirt = new THREE.Color('#6f6a4b');
