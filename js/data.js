@@ -10,10 +10,10 @@ export const ZNAME = ['', 'Kediaman', 'Perniagaan', 'Industri'];
 export const CAP = {
   1: [0, 12, 48, 170, 260, 380, 540],   // penduduk (tahap 4–6 hanya Mod Pembina)
   2: [0, 8, 30, 110],    // pekerjaan perniagaan
-  3: [0, 16, 42, 90],    // pekerjaan industri
+  3: [0, 16, 42, 90, 150],    // pekerjaan industri (tahap 4 hanya Mod Pembina)
 };
-export const ZPOW = { 1: [0, 1, 4, 12, 16, 20, 26], 2: [0, 2, 6, 16], 3: [0, 5, 11, 20] };   // guna letrik
-export const ZWAT = { 1: [0, 1, 4, 12, 16, 20, 26], 2: [0, 1, 4, 10], 3: [0, 4, 9, 16] };    // guna air
+export const ZPOW = { 1: [0, 1, 4, 12, 16, 20, 26], 2: [0, 2, 6, 16], 3: [0, 5, 11, 20, 30] };   // guna letrik
+export const ZWAT = { 1: [0, 1, 4, 12, 16, 20, 26], 2: [0, 1, 4, 10], 3: [0, 4, 9, 16, 24] };    // guna air
 
 // Kos asas
 export const COST = { road: 12, bridge: 60, zone: 6, bulldoze: 3, tree: 2, roadL: [0, 12, 30, 70], bridgeL: [0, 60, 110, 170] };
@@ -177,7 +177,7 @@ export const ITEMS = {
 export const STORE_BASE = 50;
 // Naik taraf bangunan: guna bahan (jika ada) untuk kos separuh
 export const UPG_ITEMS = { 2: { paku: 2, papan: 2 }, 3: { bata: 2, pita: 2 }, 4: { papan: 3, tukul: 2 }, 5: { bata: 3, pita: 3 }, 6: { paku: 4, tukul: 3, pita: 3 } };
-export const maxLvl = (zone, bi) => (bi && zone === 1 ? 6 : 3); // Kediaman Mod Pembina: 6 tahap
+export const maxLvl = (zone, bi) => (bi ? (zone === 1 ? 6 : zone === 3 ? 4 : 3) : 3); // Mod Pembina: kediaman 6 tahap, kilang 4 tahap
 
 // Mod Pembina
 export const BI_COST = [0, 150, 260, 400], BI_TIME = [0, 20, 30, 45], BI_RATE = [0, 1.6, 4.5, 11, 17, 25, 36], BI_CAP = 100;

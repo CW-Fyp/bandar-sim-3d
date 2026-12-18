@@ -1,5 +1,5 @@
 # CLAUDE.md — Bandar Sim 3D (bandar-sim-3d)
-> Versi semasa: **v2.3** (lihat v1.2–v2.3 di bawah).
+> Versi semasa: **v2.4** (lihat v1.2–v2.4 di bawah).
 
 ## Ringkasan sistem
 Game **simulasi bina bandar 3D** (gaya SimCity / Cities: Skylines / Pocket City, dimudahkan untuk phone) dalam pelayar, dibina sebagai **PWA** (Add to Home Screen, main offline, tanpa APK).
@@ -144,3 +144,11 @@ icons/                Ikon PWA 192/512/maskable (dijana Python PIL)
 - **Lapisan liputan:** bila lapisan (bomba/polis/kesihatan/…/util) dibuka, bangunan zon diwarna merah jika tiada liputan (`syncZones` guna `this.mode`), + legenda dalam bar lapisan.
 **Ujian:** t19 baru (tahap 2–6 paparan, beli bahan, siap segera, kunci→stor, had tahap, sebab kebakaran, serialize). SW cache `bandar-sim-v9`.
 **Belum:** kilang 4 tahap, dulang heksagon bergaya (masih senarai), tanah berkunci/Dozer, grid 48×32, kelajuan 1x/5x/20x, Fasa 4–6, video Part 7–9 & 11–13.
+
+
+## v2.4 (2026-12-18) — Fasa 2 (sambungan): kilang 4 tahap + dulang heksagon
+- **Kilang (zon I) 4 tahap** dalam Mod Pembina: `maxLvl(zone,bi)` = kediaman 6, kilang 4, kedai 3, mod klasik 3. `CAP[3][4]=150`, `ZPOW/ZWAT[3][4]`, `ZMAP[3][4]` (model ind d,o), `ZVARS[3][4]`, `zoneHeight`; city.js skala tinggi ×1.3 untuk kilang tahap 4 + ikon lebih rendah. `UPG_ITEMS[4]` dikongsi dengan kediaman (papan 3 + tukul 2).
+- **Dulang pengeluaran heksagon** (`openProd` dalam main.js, gaya hujung style.css `.hex`): baris slot (kosong "＋", berjalan dengan isi warna ikut kemajuan `--p`, siap = hijau) + grid resipi heksagon (ikon, bahan, masa, harga). Atribut `data-pstart`, `data-prush`, `data-pcollect` kekal. **PEPIJAT DIBETULKAN:** dulang dilukis semula setiap 1 s sehingga butang 💵 tercabut dari DOM semasa ditekan → kini slot hanya dilukis semula bila struktur (`dataset.sig`) berubah; kemajuan & kiraan detik dikemas kini DALAM TEMPAT.
+- Ujian: t20 baru (kilang tahap 1–4, had tahap, naik taraf kilang, dulang hex + mula resipi + siap segera). Suite penuh t1–t20. SW cache `bandar-sim-v10`.
+- Screenshot: `screenshots/v2.4_before_tray.png` (senarai) vs `v2.4_after_tray.png` (heksagon).
+- **Belum:** tanah berkunci + Dozer, grid 48×32, kelajuan 1x/5x/20x, Fasa 4 (6 penasihat berwatak, gelembung warga, City Hall, Mayor's Mansion), Fasa 5 (dagangan), Fasa 6 (tutorial, EN/BM, kod simpan), video Part 7–9 & 11–13 belum dikaji, kedai (zon C) kekal 3 tahap.

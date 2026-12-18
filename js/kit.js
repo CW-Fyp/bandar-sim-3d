@@ -76,7 +76,7 @@ export async function loadKit() {
 const ZMAP = {
   1: { 1: ['a', 'b', 'c', 'd'], 2: ['f', 'g', 'i'], 3: ['skyscraper-d', 'skyscraper-e', 'skyscraper-b'], 4: ['skyscraper-a', 'skyscraper-c'], 5: ['skyscraper-c', 'skyscraper-b'], 6: ['skyscraper-e'] },
   2: { 1: ['e', 'h', 'b'], 2: ['k', 'g', 'i'], 3: ['skyscraper-a', 'skyscraper-c', 'skyscraper-b'] },
-  3: { 1: ['h', 'i', 'k'], 2: ['b', 'e', 'l'], 3: ['d', 'o'] },
+  3: { 1: ['h', 'i', 'k'], 2: ['b', 'e', 'l'], 3: ['d', 'o'], 4: ['d', 'o'] },
 };
 export function zoneKit(type, lvl, v) {
   if (!kit.ready) return null;

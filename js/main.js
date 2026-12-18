@@ -359,13 +359,17 @@ function openProd(a) {
   const s = G.sim, pk = s.prodKind(a); if (!pk) return;
   const recipes = Object.entries(ITEMS).filter(([, it]) => it.make === pk.prod);
   const reqTxt = (it) => it.req ? Object.entries(it.req).map(([k, n]) => `${n}${ITEMS[k].ic}`).join(' + ') : 'percuma';
-  openPanel(`<h2>${pk.n}</h2><p id="pStat"></p><h3>Dalam proses</h3><div id="pq"></div>
+  openPanel(`<h2>${pk.n}</h2><p id="pStat"></p><h3>Dalam proses</h3><div id="pq" class="hexrow"></div>
     <div class="row end"><button class="primary" data-pcollect="1">Kutip semua siap (<span id="pRd">0</span>)</button></div>
-    <h3>Boleh dibuat</h3>${recipes.map(([k, it]) => `<div class="pol"><div class="grow"><b>${it.ic} ${it.n}</b><small>${reqTxt(it)} · ${it.time} s · jual ${money(it.price)}</small></div><button data-pstart="${k}">Mula</button></div>`).join('')}
+    <h3>Boleh dibuat</h3><div class="hexrow">${recipes.map(([k, it]) => `<button class="hex rc" data-pstart="${k}" title="${it.n}: ${reqTxt(it)} · ${it.time} s · jual ${money(it.price)}"><span class="hi">${it.ic}</span><b>${it.n}</b><small>${reqTxt(it)}</small><small>${it.time} s · ${money(it.price)}</small></button>`).join('')}</div>
     <div class="row end"><button data-close>Tutup</button></div>`);
   const draw = () => { const q = s.queues[a] || [];
     $('pStat').innerHTML = `Stor: <b>${s.stored()}/${s.stoCap}</b> · slot ${q.length}/${pk.slots}${pk.prod === 'factory' ? '' : ' · bahan diambil daripada stor'}`; $('pRd').textContent = s.readyCount(a);
-    $('pq').innerHTML = q.length ? q.map((e) => `<div class="pol"><div class="grow"><b>${ITEMS[e.id].ic} ${ITEMS[e.id].n}</b><small>${e.done ? 'Siap! Tekan Kutip' : Math.ceil(e.rem) + ' s lagi'}</small>${meter(1 - e.rem / e.total, true)}</div>${e.done ? '' : `<button data-prush="${q.indexOf(e)}">💵 ${s.rushCost(e.rem)}</button>`}</div>`).join('') : '<p><i>Tiada. Pilih di bawah.</i></p>'; };
+    const sig = pk.slots + ':' + q.map((e) => e.id + (e.done ? 1 : 0)).join(), pq = $('pq');
+    if (pq.dataset.sig === sig) { q.forEach((e, n) => { const h = pq.children[n]; if (!h) return; h.style.setProperty('--p', Math.round(100 * (e.done ? 1 : 1 - e.rem / e.total)) + '%'); const t = h.querySelector('small'), r = h.querySelector('.rush'); if (t && !e.done) t.textContent = Math.ceil(e.rem) + ' s'; if (r) r.textContent = '💵 ' + s.rushCost(e.rem); }); return; }
+    pq.dataset.sig = sig;
+    pq.innerHTML = Array.from({ length: pk.slots }, (_, n) => { const e = q[n]; if (!e) return '<div class="hex slot"><span class="hi">＋</span><small>Slot kosong</small></div>';
+      return `<div class="hex slot ${e.done ? 'ok' : ''}" style="--p:${Math.round(100 * (e.done ? 1 : 1 - e.rem / e.total))}%"><span class="hi">${ITEMS[e.id].ic}</span><b>${ITEMS[e.id].n}</b><small>${e.done ? 'Siap!' : Math.ceil(e.rem) + ' s'}</small>${e.done ? '' : `<button class="rush" data-prush="${n}">💵 ${s.rushCost(e.rem)}</button>`}</div>`; }).join(''); };
   draw();
   $('panelBody').onclick = (e) => { const ru = e.target.closest('[data-prush]'); if (ru) { const err = s.rushQueue(a, +ru.dataset.prush); if (err) { SFX.error(); toast(err, 'bad'); } else SFX.money && SFX.money(); draw(); return; }
     const st = e.target.closest('[data-pstart]'); if (st) { const err = s.startRecipe(a, st.dataset.pstart); if (err) { SFX.error(); toast(err, 'bad'); } else SFX.click(); draw(); return; }
